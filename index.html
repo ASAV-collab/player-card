@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Player Card</title>
+<meta name="theme-color" content="#0B0F17">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Player Card">
+<meta name="format-detection" content="telephone=no">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<main class="card" id="card">
+  <header class="head">
+    <div class="head-top">
+      <img class="emblem" src="emblem.png" alt="Trainer" width="72" height="72">
+      <div class="who">
+        <div class="tags">
+          <span class="pill gold">TRAINER CARD</span>
+          <button class="chip" id="btnEditName" type="button">Edit Name</button>
+        </div>
+        <h1 class="name" id="trainerName">ACE</h1>
+        <div class="level" id="level">LV. 1 · ROOKIE</div>
+      </div>
+      <div class="pill outline" id="badgeCount">BADGES 0/8</div>
+    </div>
+    <div class="head-actions">
+      <button class="btn outline-btn" id="btnEditMoney" type="button">Edit Money</button>
+      <button class="btn gold-btn" id="btnAddBadge" type="button">+ Add Badge</button>
+    </div>
+  </header>
+
+  <section class="money">
+    <button class="tile bank" id="tileBank" type="button">
+      <span class="tile-top"><span class="tile-label">BANK</span><span class="tile-sub">Balance</span></span>
+      <span class="tile-amt" id="bankAmt">$0.00</span>
+    </button>
+    <button class="tile cash" id="tileCash" type="button">
+      <span class="tile-top"><span class="tile-label">CASH</span><span class="tile-sub">On hand</span></span>
+      <span class="tile-amt" id="cashAmt">$0.00</span>
+    </button>
+    <button class="tile total" id="tileTotal" type="button">
+      <span class="tile-top"><span class="tile-label">TOTAL</span><span class="tile-sub">Bank + Cash</span></span>
+      <span class="tile-amt" id="totalAmt">$0.00</span>
+    </button>
+    <button class="goal" id="goalBtn" type="button" aria-label="Edit savings goal">
+      <span class="goal-row"><span class="goal-label">SAVINGS GOAL</span><span class="goal-nums" id="goalNums">$0 / $10,000 · 0%</span></span>
+      <span class="bar"><span class="bar-fill" id="barFill"></span></span>
+      <span class="goal-left" id="goalLeft"></span>
+    </button>
+    <div class="updated" id="updated">Last updated: —</div>
+  </section>
+
+  <section class="case">
+    <div class="case-head"><span class="case-title">BADGE CASE</span><span class="case-hint">Tap a badge to edit or unlock</span></div>
+    <div class="grid" id="grid"></div>
+  </section>
+
+  <footer class="foot">Saved privately on this device</footer>
+</main>
+
+<!-- Edit Name -->
+<div class="overlay" id="mName" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="mNameT">
+    <h2 id="mNameT">Edit Name</h2>
+    <label class="fld"><span>Trainer name</span><input id="inName" type="text" maxlength="24" autocomplete="off" autocapitalize="words" enterkeyhint="done"></label>
+    <div class="m-actions"><button class="btn cancel" data-close type="button">Cancel</button><button class="btn gold-btn" id="saveName" type="button">Save</button></div>
+  </div>
+</div>
+
+<!-- Edit Money -->
+<div class="overlay" id="mMoney" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="mMoneyT">
+    <h2 id="mMoneyT">Edit Money</h2>
+    <label class="fld"><span>Bank</span><div class="money-in"><b>$</b><input id="inBank" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="next"></div></label>
+    <label class="fld"><span>Cash</span><div class="money-in"><b>$</b><input id="inCash" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="next"></div></label>
+    <label class="fld"><span>Savings Goal</span><div class="money-in"><b>$</b><input id="inGoal" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="done"></div></label>
+    <p class="err" id="moneyErr" hidden>Please enter numbers only.</p>
+    <div class="m-actions"><button class="btn cancel" data-close type="button">Cancel</button><button class="btn gold-btn" id="saveMoney" type="button">Save</button></div>
+  </div>
+</div>
+
+<!-- Badge -->
+<div class="overlay" id="mBadge" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="mBadgeT">
+    <h2 id="mBadgeT">Edit Badge</h2>
+    <label class="fld"><span>Badge name</span><input id="inBadgeName" type="text" maxlength="28" autocomplete="off" enterkeyhint="done"></label>
+    <div class="fld"><span>Icon</span>
+      <div class="emoji-row"><input id="inBadgeEmoji" class="emoji-in" type="text" placeholder="◆" maxlength="4" autocomplete="off" aria-label="Badge emoji"></div>
+      <div class="emoji-pick" id="emojiPick"></div>
+    </div>
+    <div class="fld"><span>Status</span>
+      <div class="seg" role="group" aria-label="Badge status">
+        <button type="button" class="seg-btn" id="segLocked">🔒 LOCKED</button>
+        <button type="button" class="seg-btn" id="segUnlocked">⭐ UNLOCKED</button>
+      </div>
+    </div>
+    <div class="m-actions"><button class="btn cancel" data-close type="button">Cancel</button><button class="btn gold-btn" id="saveBadge" type="button">Save</button></div>
+    <button class="btn danger" id="delBadge" type="button">Delete Badge</button>
+    <div class="confirm" id="delConfirm" hidden>
+      <p>Delete this badge?</p>
+      <div class="m-actions"><button class="btn cancel" id="delNo" type="button">Keep</button><button class="btn danger-solid" id="delYes" type="button">Delete</button></div>
+    </div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
