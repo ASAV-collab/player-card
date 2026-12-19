@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  var KEY = 'ace_player_card_v1';
+  var KEY = 'player_card_v1';
 
   var ICONS = {
     shield: '<svg viewBox="0 0 24 24"><path d="M12 2l8 3v6c0 5-3.4 9.3-8 11-4.6-1.7-8-6-8-11V5z"/><path d="M12 5.5l1.2 2.6 2.8.3-2.1 1.9.6 2.8L12 11.7l-2.5 1.4.6-2.8L8 8.4l2.8-.3z" fill="rgba(0,0,0,.35)"/></svg>',
@@ -15,15 +15,9 @@
   var EMOJIS = ['🛡️','✅','🪙','👑','🔥','❄️','🚗','❤️','🏠','🎓','💼','⭐','🏆','💪','🎯','💰','🐶','🎮'];
 
   function defaults() {
-    var b = function (name, icon, color) { return { id: uid(), name: name, icon: icon, emoji: '', color: color, unlocked: false, unlockedAt: null }; };
     return {
-      trainerName: 'ACE', bank: 0, cash: 0, savingsGoal: 10000, lastUpdated: null,
-      badges: [
-        b('DMV / License', 'shield', 'blue'), b('Debt Free', 'check', 'emerald'),
-        b('$5K Saved', 'coin', 'silver'), b('$10K Saved', 'crown', 'gold'),
-        b('HVAC School', 'flame', 'orange'), b('EPA 608', 'snowflake', 'teal'),
-        b('Own Ride', 'wheel', 'red'), b('Start a Family', 'heart', 'purple')
-      ]
+      trainerName: 'PLAYER', bank: 0, cash: 0, savingsGoal: 0, lastUpdated: null,
+      badges: []
     };
   }
   function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
