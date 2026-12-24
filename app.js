@@ -3,7 +3,7 @@
   // Sports Live: live scores, play-by-play and highlight clips from ESPN's public feed.
   // Your picks (league, favorite teams, sound) are saved only on this device.
   var KEY = 'sports_live_v1';
-  var APP_VERSION = 15;
+  var APP_VERSION = 16;
   var API = 'https://site.api.espn.com/apis/site/v2/sports/';
 
   var LEAGUES = [
@@ -422,7 +422,7 @@
     }
     function pts(x, bx) { var v = x.score != null ? x.score : bx.score; return esc(typeof v === 'object' ? (v || {}).displayValue : (v == null ? '' : v)); }
     var mid = s === 'pre'
-      ? '<div class="sb-pts" style="font-size:22px">' + esc(statusText(g.ev)) + '</div>'
+      ? '<div class="sb-pts" style="font-size:22px">' + esc(isNaN(new Date(g.ev.date)) ? statusText(g.ev) : clock(new Date(g.ev.date))) + '</div>'
       : '<div class="sb-pts">' + pts(away, bAway) + '<span class="dash">–</span>' + pts(home, bHome) + '</div>';
     var stTxt = s === 'pre' ? new Date(g.ev.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) : (st.shortDetail || st.detail || '');
     var sit = '';
