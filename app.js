@@ -6,18 +6,19 @@
   var API = 'https://site.api.espn.com/apis/site/v2/sports/';
 
   var LEAGUES = [
-    { k: 'nba', name: 'NBA', path: 'basketball/nba', per: 'Q', reg: 4 },
-    { k: 'nfl', name: 'NFL', path: 'football/nfl', per: 'Q', reg: 4, football: true },
-    { k: 'nhl', name: 'NHL', path: 'hockey/nhl', per: 'P', reg: 3 },
-    { k: 'mlb', name: 'MLB', path: 'baseball/mlb', per: '', reg: 9 },
-    { k: 'cfb', name: 'College Football', path: 'football/college-football', per: 'Q', reg: 4, football: true },
-    { k: 'cbb', name: 'College Basketball', path: 'basketball/mens-college-basketball', per: 'H', reg: 2 },
-    { k: 'wnba', name: 'WNBA', path: 'basketball/wnba', per: 'Q', reg: 4 },
-    { k: 'epl', name: 'Premier League', path: 'soccer/eng.1', per: '', reg: 2, soccer: true },
-    { k: 'ucl', name: 'Champions League', path: 'soccer/uefa.champions', per: '', reg: 2, soccer: true },
-    { k: 'mls', name: 'MLS', path: 'soccer/usa.1', per: '', reg: 2, soccer: true }
+    { k: 'nba', name: 'NBA', ico: '🏀', path: 'basketball/nba', per: 'Q', reg: 4 },
+    { k: 'nfl', name: 'NFL', ico: '🏈', path: 'football/nfl', per: 'Q', reg: 4, football: true },
+    { k: 'nhl', name: 'NHL', ico: '🏒', path: 'hockey/nhl', per: 'P', reg: 3 },
+    { k: 'mlb', name: 'MLB', ico: '⚾', path: 'baseball/mlb', per: '', reg: 9 },
+    { k: 'cfb', name: 'College Football', ico: '🏈', path: 'football/college-football', per: 'Q', reg: 4, football: true },
+    { k: 'cbb', name: 'College Basketball', ico: '🏀', path: 'basketball/mens-college-basketball', per: 'H', reg: 2 },
+    { k: 'wnba', name: 'WNBA', ico: '🏀', path: 'basketball/wnba', per: 'Q', reg: 4 },
+    { k: 'atp', name: 'Tennis (Men)', ico: '🎾', path: 'tennis/atp', tennis: true },
+    { k: 'wta', name: 'Tennis (Women)', ico: '🎾', path: 'tennis/wta', tennis: true },
+    { k: 'epl', name: 'Premier League', ico: '⚽', path: 'soccer/eng.1', per: '', reg: 2, soccer: true },
+    { k: 'ucl', name: 'Champions League', ico: '⚽', path: 'soccer/uefa.champions', per: '', reg: 2, soccer: true },
+    { k: 'mls', name: 'MLS', ico: '⚽', path: 'soccer/usa.1', per: '', reg: 2, soccer: true }
   ];
-
   // ---------- saved settings ----------
   function load() {
     try {
@@ -25,9 +26,10 @@
       return {
         league: LEAGUES.some(function (l) { return l.k === d.league; }) ? d.league : 'nba',
         favs: Array.isArray(d.favs) ? d.favs.filter(function (x) { return typeof x === 'string'; }) : [],
-        sound: d.sound !== false
+        sound: d.sound !== false,
+        logos: d.logos && typeof d.logos === 'object' ? d.logos : {}
       };
-    } catch (e) { return { league: 'nba', favs: [], sound: true }; }
+    } catch (e) { return { league: 'nba', favs: [], sound: true, logos: {} }; }
   }
   var prefs = load();
   function save() { try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch (e) {} }
@@ -91,16 +93,31 @@
   // ---------- league picker ----------
   function renderLeagues() {
     $('leagues').innerHTML = LEAGUES.map(function (l) {
-      return '<button type="button" class="chip' + (l.k === prefs.league ? ' sel' : '') + '" data-k="' + l.k + '">' + esc(l.name) + '</button>';
+      return '<button type="button" class="chip' + (l.k === prefs.league ? ' sel' : '') + '" data-k="' + l.k + '"><span class="ico">' + l.ico + '</span>' + esc(l.name) + '</button>';
     }).join('');
     $('leagueName').textContent = lg().name;
+    setEmblem();
     var sel = $('leagues').querySelector('.sel');
     if (sel && sel.scrollIntoView) sel.scrollIntoView({ block: 'nearest', inline: 'center' });
+  }
+  // The badge at the top shows the league's own logo from ESPN, or the sport's ball until it loads.
+  function setEmblem() {
+    var l = lg(), u = safeUrl(prefs.logos[l.k]);
+    $('emblem').innerHTML = u ? '<img src="' + esc(u) + '" alt="">' : '<span>' + l.ico + '</span>';
+    var im = $('emblem').querySelector('img');
+    if (im) im.addEventListener('error', function () { $('emblem').innerHTML = '<span>' + l.ico + '</span>'; });
+  }
+  function rememberLogo(l, d) {
+    var lgs = (d && d.leagues && d.leagues[0] && d.leagues[0].logos) || [];
+    var dark = lgs.filter(function (x) { return (x.rel || []).indexOf('dark') >= 0; })[0];
+    var u = safeUrl((dark || lgs[0] || {}).href);
+    if (u && /ESPN-icon/i.test(u)) u = ''; // ESPN's generic icon isn't the league's logo; use the sport's ball
+    if (u !== (prefs.logos[l.k] || '')) { if (u) prefs.logos[l.k] = u; else delete prefs.logos[l.k]; save(); if (l === lg()) setEmblem(); }
   }
   $('leagues').addEventListener('click', function (e) {
     var b = e.target.closest('[data-k]'); if (!b || b.dataset.k === prefs.league) return;
     prefs.league = b.dataset.k; save(); renderLeagues();
-    events = []; $('games').innerHTML = '<div class="msg">Loading ' + esc(lg().name) + ' games…</div>';
+    events = []; $('games').innerHTML = '<div class="msg">Loading ' + esc(lg().name) + (lg().tennis ? ' matches' : ' games') + '…</div>';
     loadBoard();
   });
   $('dayPrev').addEventListener('click', function () { dayOffset--; loadBoard(true); });
@@ -136,12 +153,23 @@
 
   function loadBoard(showLoading) {
     $('dayLabel').textContent = dayText();
-    if (showLoading) $('games').innerHTML = '<div class="msg">Loading games…</div>';
+    if (showLoading) $('games').innerHTML = '<div class="msg">Loading ' + (lg().tennis ? 'matches' : 'games') + '…</div>';
     var league = lg(), off = dayOffset;
     boardBusy = true;
     return getJSON(API + league.path + '/scoreboard?dates=' + ymd(dayDate())).then(function (d) {
       if (league !== lg() || off !== dayOffset) return;
-      events = (d && d.events) || [];
+      rememberLogo(league, d);
+      if (!league.tennis) { events = (d && d.events) || []; tennisNote = ''; return; }
+      var m = tennisMatches(d, true);
+      if (m.length || off !== 0) { events = m; tennisNote = ''; return; }
+      // Nothing on today: show the most recent matches ESPN has, so the page isn't empty between tournaments.
+      return getJSON(API + league.path + '/scoreboard').then(function (d2) {
+        if (league !== lg() || off !== dayOffset) return;
+        events = tennisMatches(d2, false).sort(function (a, b) { return new Date(b.date) - new Date(a.date); }).slice(0, 40);
+        tennisNote = events.length ? 'No matches today. Here are the latest results.' : '';
+      });
+    }).then(function () {
+      if (league !== lg() || off !== dayOffset) return;
       lastBoard = new Date();
       renderBoard();
     }).catch(function () {
@@ -150,6 +178,72 @@
       var r = $('retry'); if (r) r.addEventListener('click', function () { loadBoard(true); });
       $('updated').textContent = 'Couldn\'t refresh · will try again';
     }).then(function () { boardBusy = false; schedule(); });
+  }
+
+  // ---------- tennis ----------
+  var tennisNote = '';
+  function sameDay(iso) {
+    var d = new Date(iso), t = dayDate();
+    return !isNaN(d) && d.getFullYear() === t.getFullYear() && d.getMonth() === t.getMonth() && d.getDate() === t.getDate();
+  }
+  function tennisMatches(d, onlyDay) {
+    var out = [];
+    ((d && d.events) || []).forEach(function (ev) {
+      (ev.groupings || []).forEach(function (gr) {
+        (gr.competitions || []).forEach(function (c) {
+          if (onlyDay && !sameDay(c.date || c.startDate)) return;
+          out.push({ id: c.id, date: c.date || c.startDate, competitions: [c], tour: ev.name || ev.shortName || '', group: (gr.grouping && gr.grouping.displayName) || '' });
+        });
+      });
+    });
+    return out;
+  }
+  function playerName(x) {
+    var a = x.athlete;
+    if (a) return a.displayName || a.fullName || a.shortName || 'TBD';
+    var r = x.roster && (x.roster.athletes || x.roster);
+    if (Array.isArray(r) && r.length) return r.map(function (p) { return (p.athlete || p).shortName || (p.athlete || p).displayName; }).filter(Boolean).join(' / ');
+    if (Array.isArray(x.athletes)) return x.athletes.map(function (p) { return p.shortName || p.displayName; }).join(' / ');
+    return (x.team && (x.team.displayName || x.team.name)) || 'TBD';
+  }
+  function playerFlag(x) {
+    var a = x.athlete || (Array.isArray(x.athletes) && x.athletes[0]) || (x.roster && Array.isArray(x.roster.athletes) && x.roster.athletes[0] && (x.roster.athletes[0].athlete || x.roster.athletes[0]));
+    return a && a.flag && a.flag.href;
+  }
+  function tennisRow(x, s) {
+    var rank = x.curatedRank && x.curatedRank.current && x.curatedRank.current < 99 ? x.curatedRank.current : (x.seed || '');
+    var sets = (x.linescores || []).map(function (ls) {
+      var v = ls.value != null ? Math.round(ls.value) : (ls.displayValue || '');
+      return '<span class="set' + (ls.winner ? ' w' : '') + '">' + esc(v) + (ls.tiebreak != null ? '<sup>' + esc(ls.tiebreak) + '</sup>' : '') + '</span>';
+    }).join('');
+    var cls = s === 'post' ? (x.winner ? ' win' : ' lose') : '';
+    return '<div class="t-row' + cls + '">' + img(playerFlag(x)) +
+      '<span class="t-name">' + (rank ? '<small>' + esc(rank) + '</small>' : '') + esc(playerName(x)) + '</span>' +
+      '<span class="sets">' + sets + '</span></div>';
+  }
+  function renderTennis() {
+    var list = events.slice().sort(function (a, b) {
+      var ra = stateOf(a) === 'in' ? 0 : stateOf(a) === 'pre' ? 1 : 2, rb = stateOf(b) === 'in' ? 0 : stateOf(b) === 'pre' ? 1 : 2;
+      return ra - rb || (ra === 1 ? new Date(a.date) - new Date(b.date) : new Date(b.date) - new Date(a.date));
+    });
+    var html = tennisNote ? '<div class="tour-note">' + esc(tennisNote) + '</div>' : '', lastHead = '';
+    list.forEach(function (e) {
+      var c = comp(e), s = stateOf(e), head = [e.tour, e.group].filter(Boolean).join(' · ');
+      if (head !== lastHead) { html += '<div class="tour-h">' + esc(head) + '</div>'; lastHead = head; }
+      var comps = c.competitors || [];
+      var a = comps.filter(function (x) { return x.order === 1; })[0] || comps[0] || {};
+      var b = comps.filter(function (x) { return x.order === 2; })[0] || comps[1] || {};
+      var st = (c.status && c.status.type) || {};
+      var when = s === 'pre' ? statusText(e) : (st.shortDetail || st.detail || '');
+      if (tennisNote && s === 'post') { var dd = new Date(e.date); if (!isNaN(dd)) when += ' · ' + dd.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); }
+      var round = c.round && c.round.displayName;
+      var where = c.venue && c.venue.court;
+      html += '<div class="game tennis' + (s === 'in' ? ' live' : '') + '">' +
+        '<div class="g-status">' + (s === 'in' ? '<span class="live-dot"></span>' : '') + esc([when, round].filter(Boolean).join(' · ')) + '</div>' +
+        tennisRow(a, s) + tennisRow(b, s) +
+        (where && s !== 'post' ? '<div class="g-foot">' + esc(where) + '</div>' : '') + '</div>';
+    });
+    $('games').innerHTML = html;
   }
 
   function rankOf(e) {
@@ -162,9 +256,10 @@
     var live = events.filter(function (e) { return stateOf(e) === 'in'; }).length;
     $('updated').textContent = (live ? live + ' live · ' : '') + 'Updated ' + clock(lastBoard || new Date());
     if (!events.length) {
-      $('games').innerHTML = '<div class="msg">No ' + esc(lg().name) + ' games ' + (dayOffset === 0 ? 'today' : dayOffset === -1 ? 'yesterday' : dayOffset === 1 ? 'tomorrow' : 'on ' + esc(dayText())) + '.<br>Use the arrows to look at other days.</div>';
+      $('games').innerHTML = '<div class="msg">No ' + esc(lg().name) + (lg().tennis ? ' matches ' : ' games ') + (dayOffset === 0 ? 'today' : dayOffset === -1 ? 'yesterday' : dayOffset === 1 ? 'tomorrow' : 'on ' + esc(dayText())) + '.<br>Use the arrows to look at other days.</div>';
       return;
     }
+    if (lg().tennis) { renderTennis(); return; }
     var list = events.slice().sort(function (a, b) { return rankOf(a) - rankOf(b) || new Date(a.date) - new Date(b.date); });
     $('games').innerHTML = list.map(function (e) {
       var c = comp(e), s = stateOf(e), away = side(c, 'away'), home = side(c, 'home');
@@ -191,7 +286,7 @@
       '<span class="g-sc">' + (s === 'pre' ? '' : esc(x.score == null ? '' : (typeof x.score === 'object' ? x.score.displayValue : x.score))) + '</span></div>';
   }
   $('games').addEventListener('click', function (e) {
-    var b = e.target.closest('.game'); if (!b) return;
+    var b = e.target.closest('.game'); if (!b || b.classList.contains('tennis')) return;
     var ev = events.filter(function (x) { return String(x.id) === b.dataset.id; })[0];
     if (ev) openGame(ev);
   });
