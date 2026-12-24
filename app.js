@@ -3,7 +3,7 @@
   // Sports Live: live scores, play-by-play and highlight clips from ESPN's public feed.
   // Your picks (league, favorite teams, sound) are saved only on this device.
   var KEY = 'sports_live_v1';
-  var APP_VERSION = 16;
+  var APP_VERSION = 17;
   var API = 'https://site.api.espn.com/apis/site/v2/sports/';
 
   var LEAGUES = [
@@ -208,18 +208,18 @@
     });
   }
   function renderAll() {
-    var live = [], soon = [], done = [];
-    events.forEach(function (e) { var st = stateOf(e); (st === 'in' ? live : st === 'pre' ? soon : done).push(e); });
+    // Live tab shows only games being played and games still to come. Finished games stay in each league's own tab.
+    var live = [], soon = [];
+    events.forEach(function (e) { var st = stateOf(e); if (st === 'in') live.push(e); else if (st === 'pre') soon.push(e); });
     var byTime = function (a, b) { return new Date(a.date) - new Date(b.date); };
     live.sort(function (a, b) { return favRank(a) - favRank(b) || byTime(a, b); });
     soon.sort(byTime);
-    done.sort(function (a, b) { return byTime(b, a); });
     var card = function (e) { return e._lk && leagueOf(e._lk).tennis ? tennisCard(e, true) : gameCard(e, e._lk, true); };
     var html = '';
     html += '<div class="tour-h">Live now' + (live.length ? ' · ' + live.length : '') + '</div>';
     html += live.length ? live.map(card).join('') : '<div class="tour-note">' + (dayOffset === 0 ? 'Nothing is live right now.' : 'Live games show here on game day.') + '</div>';
     if (soon.length) html += '<div class="tour-h">Coming up</div>' + soon.map(card).join('');
-    if (done.length) html += '<div class="tour-h">Final</div>' + done.map(card).join('');
+    if (!live.length && !soon.length && dayOffset === 0) html += '<div class="tour-note">No more games today. Finished games are in each league\'s tab.</div>';
     $('games').innerHTML = html;
   }
   function favRank(e) { return (comp(e).competitors || []).some(function (x) { return x.team && isFav(x.team.id, e._lk); }) ? 0 : 1; }
