@@ -3,10 +3,11 @@
   // Sports Live: live scores, play-by-play and highlight clips from ESPN's public feed.
   // Your picks (league, favorite teams, sound) are saved only on this device.
   var KEY = 'sports_live_v1';
-  var APP_VERSION = 13;
+  var APP_VERSION = 14;
   var API = 'https://site.api.espn.com/apis/site/v2/sports/';
 
   var LEAGUES = [
+    { k: 'all', name: 'Live', ico: '🔴', all: true },
     { k: 'nba', name: 'NBA', ico: '🏀', path: 'basketball/nba', per: 'Q', reg: 4 },
     { k: 'nfl', name: 'NFL', ico: '🏈', path: 'football/nfl', per: 'Q', reg: 4, football: true },
     { k: 'nhl', name: 'NHL', ico: '🏒', path: 'hockey/nhl', per: 'P', reg: 3 },
@@ -25,14 +26,14 @@
     try {
       var d = JSON.parse(localStorage.getItem(KEY) || '{}') || {};
       return {
-        league: LEAGUES.some(function (l) { return l.k === d.league; }) ? d.league : 'nba',
+        league: 'all', // the app always opens on Live
         favs: Array.isArray(d.favs) ? d.favs.filter(function (x) { return typeof x === 'string'; }) : [],
         sound: d.sound !== false,
         logos: d.logos && typeof d.logos === 'object' ? d.logos : {},
         book: typeof d.book === 'string' ? d.book : '',
         pages: d.pages && typeof d.pages === 'object' ? d.pages : {}
       };
-    } catch (e) { return { league: 'nba', favs: [], sound: true, logos: {}, book: '', pages: {} }; }
+    } catch (e) { return { league: 'all', favs: [], sound: true, logos: {}, book: '', pages: {} }; }
   }
   var prefs = load();
   function save() { try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch (e) {} }
@@ -42,7 +43,8 @@
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function safeUrl(u) { return typeof u === 'string' && /^https:\/\//i.test(u) ? u : ''; }
   function img(u, cls) { u = safeUrl(u); return u ? '<img src="' + esc(u) + '" alt="" loading="lazy"' + (cls ? ' class="' + cls + '"' : '') + '>' : '<span class="logo-ph"></span>'; }
-  function isFav(teamId) { return prefs.favs.indexOf(prefs.league + ':' + teamId) >= 0; }
+  function isFav(teamId, lk) { return prefs.favs.indexOf((lk || prefs.league) + ':' + teamId) >= 0; }
+  function leagueOf(k) { return LEAGUES.filter(function (l) { return l.k === k; })[0]; }
 
   // ---------- sounds (Web Audio, no files) ----------
   var actx = null;
@@ -159,8 +161,10 @@
     if (showLoading) $('games').innerHTML = '<div class="msg">Loading ' + (lg().tennis ? 'matches' : 'games') + '…</div>';
     var league = lg(), off = dayOffset;
     boardBusy = true;
-    return getJSON(API + league.path + '/scoreboard?dates=' + ymd(dayDate())).then(function (d) {
+    var req = league.all ? loadAll(off) : getJSON(API + league.path + '/scoreboard?dates=' + ymd(dayDate()));
+    return req.then(function (d) {
       if (league !== lg() || off !== dayOffset) return;
+      if (league.all) { events = d; tennisNote = ''; return; }
       rememberLogo(league, d);
       if (!league.tennis) { events = (d && d.events) || []; tennisNote = ''; return; }
       var m = tennisMatches(d, true);
@@ -182,6 +186,41 @@
       $('updated').textContent = 'Couldn\'t refresh · will try again';
     }).then(function () { boardBusy = false; schedule(); });
   }
+
+  // ---------- Live: every league at once ----------
+  function loadAll(off) {
+    var day = ymd(dayDate());
+    return Promise.all(LEAGUES.filter(function (l) { return !l.all; }).map(function (l) {
+      return getJSON(API + l.path + '/scoreboard?dates=' + day).then(function (d) {
+        rememberLogo(l, d);
+        var list = l.tennis ? tennisMatches(d, true) : ((d && d.events) || []);
+        list.forEach(function (e) { e._lk = l.k; });
+        return list;
+      }, function () { return []; }); // one league failing doesn't blank the rest
+    })).then(function (lists) {
+      var all = [].concat.apply([], lists);
+      if (!all.length && lists.every(function (x) { return !x.length; })) {
+        // Every request may have failed; let the caller show "couldn't load" if we have nothing at all.
+      }
+      return all;
+    });
+  }
+  function renderAll() {
+    var live = [], soon = [], done = [];
+    events.forEach(function (e) { var st = stateOf(e); (st === 'in' ? live : st === 'pre' ? soon : done).push(e); });
+    var byTime = function (a, b) { return new Date(a.date) - new Date(b.date); };
+    live.sort(function (a, b) { return favRank(a) - favRank(b) || byTime(a, b); });
+    soon.sort(byTime);
+    done.sort(function (a, b) { return byTime(b, a); });
+    var card = function (e) { return e._lk && leagueOf(e._lk).tennis ? tennisCard(e, true) : gameCard(e, e._lk, true); };
+    var html = '';
+    html += '<div class="tour-h">Live now' + (live.length ? ' · ' + live.length : '') + '</div>';
+    html += live.length ? live.map(card).join('') : '<div class="tour-note">' + (dayOffset === 0 ? 'Nothing is live right now.' : 'Live games show here on game day.') + '</div>';
+    if (soon.length) html += '<div class="tour-h">Coming up</div>' + soon.map(card).join('');
+    if (done.length) html += '<div class="tour-h">Final</div>' + done.map(card).join('');
+    $('games').innerHTML = html;
+  }
+  function favRank(e) { return (comp(e).competitors || []).some(function (x) { return x.team && isFav(x.team.id, e._lk); }) ? 0 : 1; }
 
   // ---------- tennis ----------
   var tennisNote = '';
@@ -243,7 +282,7 @@
     });
     $('games').innerHTML = html;
   }
-  function tennisCard(e) {
+  function tennisCard(e, withLeague) {
       var c = comp(e), s = stateOf(e), html = '';
       var comps = c.competitors || [];
       var a = comps.filter(function (x) { return x.order === 1; })[0] || comps[0] || {};
@@ -255,7 +294,8 @@
       if (round && st.shortDetail && round.toLowerCase() === String(st.shortDetail).toLowerCase()) round = 'Championship';
       var where = c.venue && c.venue.court;
       html += '<div class="game tennis' + (s === 'in' ? ' live' : '') + '">' +
-        '<div class="g-status">' + (s === 'in' ? '<span class="live-dot"></span>' : '') + esc([when, round].filter(Boolean).join(' · ')) + '</div>' +
+        '<div class="g-status">' + (s === 'in' ? '<span class="live-dot"></span>' : '') + (withLeague ? '<span class="g-lg">' + esc(leagueOf(e._lk).name) + '</span>' : '') + esc([when, round].filter(Boolean).join(' · ')) + '</div>' +
+        (withLeague && e.tour ? '<div class="g-foot" style="margin:0 0 4px">' + esc(e.tour) + '</div>' : '') +
         tennisRow(a, s) + tennisRow(b, s) +
         (where && s !== 'post' ? '<div class="g-foot">' + esc(where) + '</div>' : '') + '</div>';
       return html;
@@ -270,46 +310,49 @@
   function renderBoard() {
     var live = events.filter(function (e) { return stateOf(e) === 'in'; }).length;
     $('updated').textContent = (live ? live + ' live · ' : '') + 'Updated ' + clock(lastBoard || new Date());
+    if (lg().all) { renderAll(); return; }
     if (!events.length) {
       $('games').innerHTML = '<div class="msg">No ' + esc(lg().name) + (lg().tennis ? ' matches ' : ' games ') + (dayOffset === 0 ? 'today' : dayOffset === -1 ? 'yesterday' : dayOffset === 1 ? 'tomorrow' : 'on ' + esc(dayText())) + '.<br>Use the arrows to look at other days.</div>';
       return;
     }
     if (lg().tennis) { renderTennis(); return; }
     var list = events.slice().sort(function (a, b) { return rankOf(a) - rankOf(b) || new Date(a.date) - new Date(b.date); });
-    $('games').innerHTML = list.map(function (e) {
+    $('games').innerHTML = list.map(function (e) { return gameCard(e, prefs.league, false); }).join('');
+  }
+  function gameCard(e, lk, withLeague) {
       var c = comp(e), s = stateOf(e), away = side(c, 'away'), home = side(c, 'home');
-      var fav = [away, home].some(function (x) { return x.team && isFav(x.team.id); });
+      var fav = [away, home].some(function (x) { return x.team && isFav(x.team.id, lk); });
       var hasVid = highlightsOf(e).length > 0;
       var foot = '';
       if (c.situation && c.situation.lastPlay && c.situation.lastPlay.text && s === 'in') foot = 'Last play: ' + c.situation.lastPlay.text;
       else if (s === 'in' && c.situation && c.situation.downDistanceText) foot = c.situation.downDistanceText;
       else if (s === 'pre') { var tv = broadcasts(c); foot = (tv.length ? 'On ' + tv.join(', ') : '') + (c.venue && c.venue.fullName ? (tv.length ? ' · ' : '') + c.venue.fullName : ''); }
       else if (s === 'post' && c.headlines && c.headlines[0]) foot = c.headlines[0].shortLinkText || '';
-      return '<button type="button" class="game' + (s === 'in' ? ' live' : '') + (fav ? ' fav' : '') + '" data-id="' + esc(e.id) + '">' +
-        '<div class="g-status">' + (s === 'in' ? '<span class="live-dot"></span>' : '') + esc(statusText(e)) +
+      var L = leagueOf(lk);
+      return '<button type="button" class="game' + (s === 'in' ? ' live' : '') + (fav ? ' fav' : '') + '" data-id="' + esc(e.id) + '" data-lk="' + esc(lk) + '">' +
+        '<div class="g-status">' + (s === 'in' ? '<span class="live-dot"></span>' : '') + (withLeague && L ? '<span class="g-lg">' + L.ico + ' ' + esc(L.name) + '</span>' : '') + esc(statusText(e)) +
         (hasVid ? '<span class="g-vid">▶ Clips</span>' : '') + '</div>' +
-        teamRow(away, s) + teamRow(home, s) +
+        teamRow(away, s, lk) + teamRow(home, s, lk) +
         (foot ? '<div class="g-foot">' + esc(foot) + '</div>' : '') +
         '</button>';
-    }).join('');
   }
-  function teamRow(x, s) {
+  function teamRow(x, s, lk) {
     var t = x.team || {}, rec = (x.records && x.records[0] && x.records[0].summary) || '';
     var lose = s === 'post' && x.winner === false;
     return '<div class="g-team' + (lose ? ' lose' : '') + '">' + img(t.logo || (t.logos && t.logos[0] && t.logos[0].href)) +
-      '<span class="g-name">' + (isFav(t.id) ? '★ ' : '') + esc(teamName(t)) + (rec ? '<small>' + esc(rec) + '</small>' : '') + '</span>' +
+      '<span class="g-name">' + (isFav(t.id, lk) ? '★ ' : '') + esc(teamName(t)) + (rec ? '<small>' + esc(rec) + '</small>' : '') + '</span>' +
       '<span class="g-sc">' + (s === 'pre' ? '' : esc(x.score == null ? '' : (typeof x.score === 'object' ? x.score.displayValue : x.score))) + '</span></div>';
   }
   $('games').addEventListener('click', function (e) {
     var b = e.target.closest('.game'); if (!b || b.classList.contains('tennis')) return;
-    var ev = events.filter(function (x) { return String(x.id) === b.dataset.id; })[0];
-    if (ev) openGame(ev);
+    var ev = events.filter(function (x) { return String(x.id) === b.dataset.id && (!x._lk || x._lk === b.dataset.lk); })[0];
+    if (ev) openGame(ev, leagueOf(b.dataset.lk) || lg());
   });
 
   // ---------- one game ----------
   var game = null; // { ev, league, sum, seen:{}, score:'', tab, filter }
-  function openGame(ev) {
-    game = { ev: ev, league: lg(), sum: null, seen: null, score: '', tab: 'plays', filter: 'all', shown: 200 };
+  function openGame(ev, league) {
+    game = { ev: ev, league: league || lg(), sum: null, seen: null, score: '', tab: 'plays', filter: 'all', shown: 200 };
     $('listView').hidden = true; $('gameView').hidden = false;
     setTab('plays');
     $('fAll').classList.add('sel'); $('fScore').classList.remove('sel');
@@ -373,7 +416,7 @@
       if (!t.logo) t.logo = logoOf(bx.team) || logoOf(x.team);
       return '<div class="sb-team">' + img(t.logo) + '<span class="sb-abbr">' + esc(t.abbreviation || teamName(t)) + '</span>' +
         (rec ? '<span class="sb-rec">' + esc(rec) + '</span>' : '') +
-        '<button type="button" class="star' + (isFav(t.id) ? ' on' : '') + '" data-team="' + esc(t.id) + '" aria-label="Favorite ' + esc(teamName(t)) + '">' + (isFav(t.id) ? '★' : '☆') + '</button></div>';
+        '<button type="button" class="star' + (isFav(t.id, game.league.k) ? ' on' : '') + '" data-team="' + esc(t.id) + '" aria-label="Favorite ' + esc(teamName(t)) + '">' + (isFav(t.id, game.league.k) ? '★' : '☆') + '</button></div>';
     }
     function pts(x, bx) { var v = x.score != null ? x.score : bx.score; return esc(typeof v === 'object' ? (v || {}).displayValue : (v == null ? '' : v)); }
     var mid = s === 'pre'
