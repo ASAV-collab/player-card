@@ -3,7 +3,7 @@
   // Sports Live: live scores, play-by-play and highlight clips from ESPN's public feed.
   // Your picks (league, favorite teams, sound) are saved only on this device.
   var KEY = 'sports_live_v1';
-  var APP_VERSION = 17;
+  var APP_VERSION = 18;
   var API = 'https://site.api.espn.com/apis/site/v2/sports/';
 
   var LEAGUES = [
@@ -166,7 +166,17 @@
     var req = league.all ? loadAll(off) : getJSON(API + league.path + '/scoreboard?dates=' + ymd(dayDate()));
     return req.then(function (d) {
       if (league !== lg() || off !== dayOffset) return;
-      if (league.all) { events = d; tennisNote = ''; return; }
+      if (league.all) {
+        events = d; tennisNote = '';
+        if (off !== 0) return;
+        // Today's Live tab also looks ahead, so Coming up always has the next games even late at night.
+        return loadAhead().then(function (ahead) {
+          if (league !== lg() || off !== dayOffset) return;
+          var seen = {};
+          events.forEach(function (e) { seen[e._lk + ':' + e.id] = 1; });
+          ahead.forEach(function (e) { if (!seen[e._lk + ':' + e.id]) { seen[e._lk + ':' + e.id] = 1; events.push(e); } });
+        });
+      }
       rememberLogo(league, d);
       if (!league.tennis) { events = (d && d.events) || []; tennisNote = ''; return; }
       var m = tennisMatches(d, true);
@@ -187,6 +197,33 @@
       var r = $('retry'); if (r) r.addEventListener('click', function () { loadBoard(true); });
       $('updated').textContent = 'Couldn\'t refresh · will try again';
     }).then(function () { boardBusy = false; schedule(); });
+  }
+
+  // ---------- Live: games on the next days ----------
+  var aheadCache = null, aheadAt = 0, aheadDay = '';
+  function dayAt(n) { var d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + n); return d; }
+  function loadAhead() {
+    var today = ymd(dayAt(0));
+    if (aheadCache && aheadDay === today && Date.now() - aheadAt < 10 * 60 * 1000) return Promise.resolve(aheadCache);
+    var found = [], n = 1;
+    function step() {
+      var day = ymd(dayAt(n));
+      return Promise.all(LEAGUES.filter(function (l) { return !l.all; }).map(function (l) {
+        return getJSON(API + l.path + '/scoreboard?dates=' + day).then(function (d) {
+          var list = l.tennis ? tennisMatches(d, false).filter(function (e) { var t = new Date(e.date); return !isNaN(t) && ymd(t) === day; }) : ((d && d.events) || []);
+          list = list.filter(function (e) { return stateOf(e) === 'pre'; });
+          list.forEach(function (e) { e._lk = l.k; });
+          return list;
+        }, function () { return []; });
+      })).then(function (lists) {
+        found = found.concat.apply(found, lists);
+        // Look up to a week ahead, stopping once there's a good handful of games to show.
+        if (found.length < 10 && n < 7) { n++; return step(); }
+        aheadCache = found; aheadAt = Date.now(); aheadDay = today;
+        return found;
+      });
+    }
+    return step();
   }
 
   // ---------- Live: every league at once ----------
@@ -218,9 +255,26 @@
     var html = '';
     html += '<div class="tour-h">Live now' + (live.length ? ' · ' + live.length : '') + '</div>';
     html += live.length ? live.map(card).join('') : '<div class="tour-note">' + (dayOffset === 0 ? 'Nothing is live right now.' : 'Live games show here on game day.') + '</div>';
-    if (soon.length) html += '<div class="tour-h">Coming up</div>' + soon.map(card).join('');
-    if (!live.length && !soon.length && dayOffset === 0) html += '<div class="tour-note">No more games today. Finished games are in each league\'s tab.</div>';
+    if (soon.length) {
+      html += '<div class="tour-h">Coming up</div>';
+      var lastDay = ymd(dayDate()), shownLater = 0, more = 0;
+      soon.forEach(function (e) {
+        var t = new Date(e.date), dk = isNaN(t) ? lastDay : ymd(t);
+        if (dk !== ymd(dayDate())) { if (shownLater >= 40) { more++; return; } shownLater++; }
+        if (dk !== lastDay) { lastDay = dk; html += '<div class="day-h">' + esc(dayHeading(t)) + '</div>'; }
+        html += card(e);
+      });
+      if (more) html += '<div class="tour-note">' + more + ' more later games are in each league\'s tab.</div>';
+    } else if (dayOffset === 0) html += '<div class="tour-note">No upcoming games found right now. Each league\'s tab has its full schedule.</div>';
     $('games').innerHTML = html;
+  }
+  function dayHeading(t) {
+    var a = new Date(t); a.setHours(0, 0, 0, 0);
+    var b = new Date(); b.setHours(0, 0, 0, 0);
+    var diff = Math.round((a - b) / 86400000);
+    if (diff === 0) return 'Today';
+    if (diff === 1) return 'Tomorrow';
+    return t.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
   }
   function favRank(e) { return (comp(e).competitors || []).some(function (x) { return x.team && isFav(x.team.id, e._lk); }) ? 0 : 1; }
 
