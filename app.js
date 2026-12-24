@@ -3,7 +3,7 @@
   // Sports Live: live scores, play-by-play and highlight clips from ESPN's public feed.
   // Your picks (league, favorite teams, sound) are saved only on this device.
   var KEY = 'sports_live_v1';
-  var APP_VERSION = 20;
+  var APP_VERSION = 21;
   var API = 'https://site.api.espn.com/apis/site/v2/sports/';
 
   var LEAGUES = [
@@ -599,7 +599,7 @@
     if (isNaN(hp) || isNaN(ap)) return '';
     var name = function (k) { var t = side(c, k).team || {}; return t.abbreviation || teamName(t); };
     var up = hp >= ap ? 'home' : 'away';
-    return 'ESPN win chance: ' + (up === 'away' ? '👍 ' : '👎 ') + esc(name('away')) + ' ' + ap.toFixed(0) + '% · ' + (up === 'home' ? '👍 ' : '👎 ') + esc(name('home')) + ' ' + hp.toFixed(0) + '%<br>';
+    return 'ESPN win chance: ' + (up === 'away' ? '👍 ' : '👎 ') + esc(name('away')) + ' ' + (Math.round(ap * 10) / 10) + '% · ' + (up === 'home' ? '👍 ' : '👎 ') + esc(name('home')) + ' ' + (Math.round(hp * 10) / 10) + '%<br>';
   }
   function oddsLine() {
     var c = comp(game.ev), o = (c.odds && c.odds[0]) || (game.sum && game.sum.pickcenter && game.sum.pickcenter[0]);
