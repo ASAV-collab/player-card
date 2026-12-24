@@ -270,8 +270,9 @@
     var stTxt = s === 'pre' ? new Date(g.ev.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) : (st.shortDetail || st.detail || '');
     var sit = '';
     var situ = (g.sum && g.sum.situation) || bc.situation;
-    if (s === 'in' && situ) {
-      sit = [situ.downDistanceText, situ.lastPlay && situ.lastPlay.text].filter(Boolean).join(' · ');
+    var latest = g.sum && Array.isArray(g.sum.plays) && g.sum.plays.length ? g.sum.plays[g.sum.plays.length - 1].text : '';
+    if (s === 'in' && (situ || latest)) {
+      sit = [situ && situ.downDistanceText, latest || (situ && situ.lastPlay && situ.lastPlay.text)].filter(Boolean).join(' · ');
     }
     $('gvScore').innerHTML = '<div class="sb">' + teamBlock(away, bAway) +
       '<div class="sb-mid">' + mid + '<div class="sb-st' + (s === 'in' ? ' live' : '') + '">' + (s === 'in' ? '<span class="live-dot"></span>' : '') + esc(stTxt) + '</div></div>' +
