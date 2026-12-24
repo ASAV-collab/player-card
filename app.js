@@ -3,6 +3,7 @@
   // Sports Live: live scores, play-by-play and highlight clips from ESPN's public feed.
   // Your picks (league, favorite teams, sound) are saved only on this device.
   var KEY = 'sports_live_v1';
+  var APP_VERSION = 11;
   var API = 'https://site.api.espn.com/apis/site/v2/sports/';
 
   var LEAGUES = [
@@ -476,7 +477,7 @@
         $('bookFind').href = 'https://www.google.com/search?q=' + encodeURIComponent(q);
         $('bookFind').textContent = 'This game on ' + base.split('.')[0] + ' ↗';
         $('bookOpen').href = site;
-        $('bookOpen').textContent = 'Open ' + base + ' ↗';
+        $('bookOpen').textContent = 'Home page ↗';
       }
     }
   }
@@ -702,5 +703,15 @@
   });
 
   // ---------- start ----------
-  syncSound(); renderLeagues(); loadBoard(true);
+  // ---------- stay up to date ----------
+  // Phones (and home-screen apps) can keep an old copy of the page for a while. Check for a newer one and reload.
+  function checkVersion() {
+    fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+      if (d && Number(d.v) > APP_VERSION) location.replace(location.pathname + '?v=' + d.v + '&t=' + Date.now());
+    }).catch(function () {});
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) checkVersion(); });
+
+  $('appVersion').textContent = 'Version ' + APP_VERSION;
+  syncSound(); renderLeagues(); loadBoard(true); checkVersion();
 })();
