@@ -3,7 +3,7 @@
   // Sports Live: live scores, play-by-play and highlight clips from ESPN's public feed.
   // Your picks (league, favorite teams, sound) are saved only on this device.
   var KEY = 'sports_live_v1';
-  var APP_VERSION = 21;
+  var APP_VERSION = 22;
   var API = 'https://site.api.espn.com/apis/site/v2/sports/';
 
   var LEAGUES = [
@@ -191,6 +191,7 @@
       if (league !== lg() || off !== dayOffset) return;
       lastBoard = new Date();
       renderBoard();
+      refreshLiveProbs();
     }).catch(function () {
       if (league !== lg() || off !== dayOffset) return;
       if (!events.length) $('games').innerHTML = '<div class="msg">I couldn\'t load the scores just now. Check your internet and try again.<br><button class="btn gold-btn" type="button" id="retry">Try again</button></div>';
@@ -378,7 +379,7 @@
   function gameCard(e, lk, withLeague) {
       var c = comp(e), s = stateOf(e), away = side(c, 'away'), home = side(c, 'home');
       var fav = [away, home].some(function (x) { return x.team && isFav(x.team.id, lk); });
-      var hasVid = highlightsOf(e).length > 0, pk = pickOf(e);
+      var hasVid = highlightsOf(e).length > 0, pk = s !== 'post' ? pickOf(e, lk) : null;
       var foot = '';
       if (c.situation && c.situation.lastPlay && c.situation.lastPlay.text && s === 'in') foot = 'Last play: ' + c.situation.lastPlay.text;
       else if (s === 'in' && c.situation && c.situation.downDistanceText) foot = c.situation.downDistanceText;
@@ -389,7 +390,7 @@
       return '<button type="button" class="game' + (s === 'in' ? ' live' : '') + (fav ? ' fav' : '') + '" data-id="' + esc(e.id) + '" data-lk="' + esc(lk) + '">' +
         '<div class="g-status">' + (s === 'in' ? '<span class="live-dot"></span>' : '') + (withLeague && L ? '<span class="g-lg">' + L.ico + ' ' + esc(L.name) + '</span>' : '') + esc(statusText(e)) +
         (hasVid ? '<span class="g-vid">▶ Clips</span>' : '') + '</div>' +
-        teamRow(away, s, lk, pk) + teamRow(home, s, lk, pk) +
+        teamRow(away, s, lk, pk) + whyRow(e, lk, pk, 'away') + teamRow(home, s, lk, pk) + whyRow(e, lk, pk, 'home') +
         (foot ? '<div class="g-foot">' + esc(foot) + '</div>' : '') +
         '</button>';
   }
@@ -410,8 +411,43 @@
     if (v == null) { var t = o[k + 'TeamOdds']; v = t && (t.moneyLine != null ? t.moneyLine : (t.current && t.current.moneyLine && t.current.moneyLine.american)); }
     return mlNum(v);
   }
-  function pickOf(e) {
-    var c = comp(e), o = c.odds && c.odds[0];
+  // Live win chance: football has it on the scoreboard; basketball needs the game summary (fetched in the background).
+  var probCache = {};
+  function scoreOf(x) { var v = x && x.score; v = typeof v === 'object' && v ? v.displayValue : v; var n = parseFloat(v); return isNaN(n) ? null : n; }
+  function liveProb(e, lk) {
+    var c = comp(e), sp = c.situation && c.situation.lastPlay && c.situation.lastPlay.probability;
+    if (sp && sp.homeWinPercentage != null) return { home: sp.homeWinPercentage, away: sp.awayWinPercentage != null ? sp.awayWinPercentage : 1 - sp.homeWinPercentage - (sp.tiePercentage || 0) };
+    var pc = probCache[(lk || '') + ':' + e.id];
+    return pc && pc.p ? pc.p : null;
+  }
+  function refreshLiveProbs() {
+    var now = Date.now(), want = events.filter(function (e) {
+      var lk = e._lk || prefs.league, L = leagueOf(lk);
+      if (!L || L.tennis || L.football || stateOf(e) !== 'in' || !/basketball/.test(L.path)) return false;
+      var pc = probCache[lk + ':' + e.id];
+      return !pc || now - pc.at > 40000;
+    }).slice(0, 12);
+    if (!want.length) return;
+    Promise.all(want.map(function (e) {
+      var lk = e._lk || prefs.league, L = leagueOf(lk);
+      probCache[lk + ':' + e.id] = { at: now, p: (probCache[lk + ':' + e.id] || {}).p };
+      return getJSON(API + L.path + '/summary?event=' + e.id).then(function (d) {
+        var wp = d && d.winprobability, last = wp && wp[wp.length - 1];
+        if (last && last.homeWinPercentage != null) probCache[lk + ':' + e.id].p = { home: last.homeWinPercentage, away: 1 - last.homeWinPercentage - (last.tiePercentage || 0) };
+      }, function () {});
+    })).then(function () { if (!game) renderBoard(); });
+  }
+  function pickOf(e, lk) {
+    var c = comp(e), o = c.odds && c.odds[0], s = stateOf(e);
+    if (s === 'in') {
+      var lp = liveProb(e, e._lk || lk);
+      if (lp) {
+        var fv = lp.home >= lp.away ? 'home' : 'away';
+        return { fav: fv, live: true, home: { ml: null, pct: Math.round(lp.home * 100) }, away: { ml: null, pct: Math.round(lp.away * 100) }, draw: null, src: 'live' };
+      }
+      var hs = scoreOf(side(c, 'home')), as = scoreOf(side(c, 'away'));
+      if (hs != null && as != null && hs !== as) return { fav: hs > as ? 'home' : 'away', live: true, home: { ml: null, pct: null }, away: { ml: null, pct: null }, draw: null, src: 'score' };
+    }
     if (!o) return null;
     var h = sideMl(o, 'home'), a = sideMl(o, 'away');
     var d = mlNum((o.drawOdds && o.drawOdds.moneyLine) != null ? o.drawOdds.moneyLine : (o.moneyline && o.moneyline.draw && o.moneyline.draw.close && o.moneyline.draw.close.odds));
@@ -422,7 +458,37 @@
     if (!fav) return null;
     var ph = mlProb(h), pa = mlProb(a), pd = mlProb(d), tot = (ph || 0) + (pa || 0) + (pd || 0);
     var pct = function (p) { return p != null && ph != null && pa != null && tot ? Math.round(p / tot * 100) : null; };
-    return { fav: fav, home: { ml: h, pct: pct(ph) }, away: { ml: a, pct: pct(pa) }, draw: d != null ? { ml: d, pct: pct(pd) } : null, by: o.provider && (o.provider.displayName || o.provider.name) };
+    return { fav: fav, home: { ml: h, pct: pct(ph) }, away: { ml: a, pct: pct(pa) }, draw: d != null ? { ml: d, pct: pct(pd) } : null, by: o.provider && (o.provider.displayName || o.provider.name), src: 'odds' };
+  }
+  // Short reasons from what the feed actually shows: score and time, live win chance, odds, records.
+  function recOf(x, type) {
+    var r = (x.records || []).filter(function (y) { return type === 'total' ? (y.type === 'total' || y.name === 'overall') : (y.type === type || y.type === type + 'record' || (type === 'road' && (y.type === 'awayrecord' || y.name === 'Road'))); })[0];
+    return r ? r.summary : '';
+  }
+  function winPct(rec, soccer) {
+    var n = String(rec || '').split('-').map(Number);
+    if (n.length < 2 || n.some(isNaN)) return null;
+    var w = n[0], g = n.reduce(function (a, b) { return a + b; }, 0);
+    if (soccer && n.length === 3) return g ? (n[0] * 3 + n[1]) / (g * 3) : null; // soccer is W-D-L
+    return g ? w / g : null;
+  }
+  function whyOf(e, lk, pk, k) {
+    var c = comp(e), s = stateOf(e), me = side(c, k), them = side(c, k === 'home' ? 'away' : 'home'), up = pk.fav === k, bits = [];
+    var L = leagueOf(e._lk || lk) || {}, soccer = !!L.soccer;
+    if (s === 'in') {
+      var ms = scoreOf(me), ts = scoreOf(them), when = ((c.status || e.status || {}).type || {}).shortDetail || '';
+      if (ms != null && ts != null) bits.push(ms === ts ? 'Tied ' + ms + '-' + ts : (ms > ts ? 'Leads ' : 'Trails ') + ms + '-' + ts);
+      if (when) bits.push(when);
+      if (pk.src === 'live' && pk[k].pct != null) bits.push('live win chance ' + pk[k].pct + '%');
+      return bits.join(' · ');
+    }
+    bits.push(up ? 'Favored by the odds' : 'Underdog by the odds');
+    var mr = recOf(me, 'total'), tr = recOf(them, 'total'), mp = winPct(mr, soccer), tp = winPct(tr, soccer);
+    if (mr) bits.push(mp != null && tp != null && mp !== tp ? (mp > tp ? 'better record ' : 'worse record ') + mr : 'record ' + mr);
+    var hr = recOf(me, k === 'home' ? 'home' : 'road');
+    if (hr) bits.push((k === 'home' ? 'home ' : 'away ') + hr);
+    else bits.push(k === 'home' ? 'at home' : 'on the road');
+    return bits.join(' · ');
   }
   function pickBadge(pk, k) {
     if (!pk) return '';
@@ -430,6 +496,11 @@
     if (x.ml != null) bits.push(mlText(x.ml));
     if (x.pct != null) bits.push(x.pct + '%');
     return '<span class="g-pick ' + (up ? 'up' : 'down') + '" title="' + (up ? 'Favored to win' : 'Underdog') + '">' + (up ? '👍' : '👎') + (bits.length ? ' ' + esc(bits.join(' · ')) : '') + '</span>';
+  }
+  function whyRow(e, lk, pk, k) {
+    if (!pk) return '';
+    var w = whyOf(e, lk, pk, k);
+    return w ? '<div class="g-why ' + (pk.fav === k ? 'up' : 'down') + '">' + esc(w) + '</div>' : '';
   }
   function teamRow(x, s, lk, pk) {
     var t = x.team || {}, rec = (x.records && x.records[0] && x.records[0].summary) || '';
@@ -505,15 +576,37 @@
 
   function headPick(g, s, bAway, bHome) {
     if (s === 'post') return '';
-    var pk = pickOf(g.ev), out = [];
+    var lk = g.league.k, sum = g.sum || {};
+    var wp = sum.winprobability, last = wp && wp.length ? wp[wp.length - 1] : null;
+    if (s === 'in' && last && last.homeWinPercentage != null) probCache[lk + ':' + g.ev.id] = { at: Date.now(), p: { home: last.homeWinPercentage, away: 1 - last.homeWinPercentage - (last.tiePercentage || 0) } };
+    var pk = pickOf(g.ev, lk), out = [];
     var ab = function (bx) { var t = bx.team || {}; return esc(t.abbreviation || teamName(t)); };
+    var line = function (k, bx) {
+      var x = pk[k], up = pk.fav === k, why = whyOf(g.ev, lk, pk, k), extra = extraWhy(sum, bx, k);
+      if (extra) why = why ? why + ' · ' + extra : extra;
+      return '<div class="sb-pl ' + (up ? 'up' : 'down') + '"><b>' + (up ? '👍 ' : '👎 ') + ab(bx) + (x.ml != null ? ' ' + esc(mlText(x.ml)) : '') + (x.pct != null ? ' (' + x.pct + '%)' : '') + '</b>' + (why ? '<span>' + esc(why) + '</span>' : '') + '</div>';
+    };
     if (pk) {
-      var one = function (k, bx) { var x = pk[k], up = pk.fav === k; return (up ? '👍 ' : '👎 ') + ab(bx) + (x.ml != null ? ' ' + esc(mlText(x.ml)) : '') + (x.pct != null ? ' (' + x.pct + '%)' : ''); };
-      out.push('Odds: ' + one('away', bAway) + ' · ' + one('home', bHome) + (pk.draw ? ' · Draw ' + esc(mlText(pk.draw.ml)) : ''));
+      out.push(line(pk.fav === 'away' ? 'away' : 'home', pk.fav === 'away' ? bAway : bHome));
+      out.push(line(pk.fav === 'away' ? 'home' : 'away', pk.fav === 'away' ? bHome : bAway));
+      if (pk.draw) out.push('<div class="sb-pl">Draw ' + esc(mlText(pk.draw.ml)) + (pk.draw.pct != null ? ' (' + pk.draw.pct + '%)' : '') + '</div>');
     }
-    var pr = predictorLine();
-    if (pr) out.push(pr.replace(/<br>$/, ''));
-    return out.length ? '<div class="sb-pick">' + out.join('<br>') + '</div>' : '';
+    if (s === 'pre') { var pr = predictorLine(); if (pr) out.push('<div class="sb-pl">' + pr.replace(/<br>$/, '') + '</div>'); }
+    var ser = sum.seasonseries && sum.seasonseries[0] && sum.seasonseries[0].summary;
+    if (ser) out.push('<div class="sb-pl">' + esc((sum.seasonseries[0].type === 'head-to-head' ? 'Last meetings: ' : 'This season: ') + ser) + '</div>');
+    if (!out.length) return '';
+    var src = !pk ? '' : pk.src === 'live' ? 'Live win chance from ESPN.' : pk.src === 'score' ? 'Based on the current score.' : 'Odds from ESPN (' + esc(pk.by || 'sportsbook') + ').';
+    return '<div class="sb-pick">' + out.join('') + '<small>' + src + ' Info only, not a sure thing.</small></div>';
+  }
+  function extraWhy(sum, bx, k) {
+    var id = bx.team && bx.team.id, bits = [];
+    var lf = (sum.lastFiveGames || []).filter(function (t) { return t.team && String(t.team.id) === String(id); })[0];
+    var form = lf && (lf.events || []).map(function (x) { return x.gameResult; }).filter(Boolean).join('');
+    if (form) bits.push('last 5 ' + form);
+    var inj = (sum.injuries || []).filter(function (t) { return t.team && String(t.team.id) === String(id); })[0];
+    var out = inj ? (inj.injuries || []).filter(function (x) { return /out|injured reserve/i.test(x.status || ''); }).length : 0;
+    if (out) bits.push(out + ' player' + (out > 1 ? 's' : '') + ' out');
+    return bits.join(' · ');
   }
   function renderHeader() {
     var g = game, c = gcomp(), bc = comp(g.ev), st = (c.status || bc.status || {}).type || {}, s = st.state || 'pre';
