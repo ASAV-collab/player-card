@@ -170,4 +170,21 @@ a{color:inherit}
 .set.w{color:#fff}
 .set sup{font-size:9px;margin-left:1px;color:var(--muted)}
 .leagues .chip .ico{font-size:15px;line-height:1}
+/* Betting site link (kept small and quiet) */
+.gv-links{display:flex;gap:6px;align-items:center}
+.chip.quiet{border-color:rgba(150,162,190,.3);color:var(--muted);background:transparent}
+.chip.quiet[aria-expanded="true"]{color:var(--goldl);border-color:var(--gold)}
+.book{margin:-2px 0 10px;border-radius:14px;padding:10px 12px;background:#10162A;border:1px solid #2A3552}
+.book-line{font-size:13px;color:var(--text);margin-bottom:8px;line-height:1.4}
+.book-line:empty{display:none}
+.book-line small{color:var(--muted)}
+.book-links{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.book-links .btn{display:flex;align-items:center;justify-content:center;text-decoration:none;font-size:14px;min-height:42px;text-align:center}
+.linkish{border:0;background:none;color:var(--muted);font-size:12px;text-decoration:underline;padding:8px 0 0}
+.book-lbl{display:block;font-size:12px;font-weight:800;letter-spacing:.04em;color:#B8C4DE;margin-bottom:6px}
+.book-row{display:flex;gap:8px}
+.book-row input{flex:1;min-width:0;min-height:42px;border-radius:12px;border:1.5px solid #3A4560;background:#0B0F17;color:var(--text);padding:8px 12px;font-size:16px;outline:none}
+.book-row input:focus{border-color:var(--gold2)}
+.book-err{color:#FF7B7B;font-size:12px;margin:6px 0 0}
+.book-note{font-size:11px;color:#5F6B86;margin:8px 0 0}
 [hidden]{display:none!important}

@@ -27,9 +27,10 @@
         league: LEAGUES.some(function (l) { return l.k === d.league; }) ? d.league : 'nba',
         favs: Array.isArray(d.favs) ? d.favs.filter(function (x) { return typeof x === 'string'; }) : [],
         sound: d.sound !== false,
-        logos: d.logos && typeof d.logos === 'object' ? d.logos : {}
+        logos: d.logos && typeof d.logos === 'object' ? d.logos : {},
+        book: typeof d.book === 'string' ? d.book : ''
       };
-    } catch (e) { return { league: 'nba', favs: [], sound: true, logos: {} }; }
+    } catch (e) { return { league: 'nba', favs: [], sound: true, logos: {}, book: '' }; }
   }
   var prefs = load();
   function save() { try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch (e) {} }
@@ -310,6 +311,7 @@
     $('listView').hidden = true; $('gameView').hidden = false;
     setTab('plays');
     $('fAll').classList.add('sel'); $('fScore').classList.remove('sel');
+    closeBook();
     renderHeader(); $('plays').innerHTML = '<div class="msg">Loading play-by-play…</div>';
     $('videos').innerHTML = ''; $('stats').innerHTML = '';
     var link = ((ev.links || []).filter(function (l) { return (l.rel || []).indexOf('summary') >= 0; })[0] || {}).href;
@@ -343,6 +345,7 @@
       if (g.score && sc !== g.score) chime();
       g.score = sc;
       renderHeader(); renderPlays(); renderVideos(); renderStats();
+      if (!$('bookPanel').hidden && $('bookForm').hidden) renderBook();
     }).catch(function () {
       if (g !== game) return;
       if (!g.sum) $('plays').innerHTML = '<div class="msg">I couldn\'t load this game just now. It\'ll try again in a few seconds.</div>';
@@ -396,6 +399,79 @@
     if (i >= 0) prefs.favs.splice(i, 1); else prefs.favs.push(key);
     save(); renderHeader();
   });
+
+  // ---------- your betting site (only links out; never places a bet) ----------
+  // Type just a name and the app fills in the site. Anything else is used as a web address.
+  var BOOKS = {
+    draftkings: 'sportsbook.draftkings.com', dk: 'sportsbook.draftkings.com',
+    fanduel: 'sportsbook.fanduel.com', fd: 'sportsbook.fanduel.com',
+    betmgm: 'sports.betmgm.com', mgm: 'sports.betmgm.com',
+    caesars: 'sportsbook.caesars.com', bet365: 'www.bet365.com',
+    fanatics: 'sportsbook.fanatics.com', hardrock: 'hardrock.bet', hardrockbet: 'hardrock.bet',
+    betrivers: 'www.betrivers.com', bovada: 'www.bovada.lv'
+  };
+  function cleanSite(v) {
+    v = String(v || '').trim();
+    if (!v) return '';
+    var key = v.toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (!/[.\/]/.test(v)) { if (BOOKS[key]) return 'https://' + BOOKS[key]; if (/^[a-z0-9]+$/.test(key) && key.length > 1) v = key + '.com'; }
+    if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(v)) v = 'https://' + v;
+    try {
+      var u = new URL(v);
+      if (u.protocol !== 'https:' && u.protocol !== 'http:') return '';
+      if (!/\./.test(u.hostname) || /\s/.test(u.hostname)) return '';
+      return 'https://' + u.host + (u.pathname === '/' ? '' : u.pathname);
+    } catch (e) { return ''; }
+  }
+  function siteHost(u) { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return ''; } }
+  function oddsLine() {
+    var c = comp(game.ev), o = (c.odds && c.odds[0]) || (game.sum && game.sum.pickcenter && game.sum.pickcenter[0]);
+    if (!o) return '';
+    var parts = [];
+    if (o.details) parts.push(esc(o.details));
+    if (o.overUnder != null) parts.push('O/U ' + esc(o.overUnder));
+    var ml = [];
+    if (o.awayTeamOdds && o.awayTeamOdds.moneyLine != null) ml.push(esc(o.awayTeamOdds.moneyLine));
+    if (o.homeTeamOdds && o.homeTeamOdds.moneyLine != null) ml.push(esc(o.homeTeamOdds.moneyLine));
+    if (ml.length === 2) parts.push('ML ' + ml.join(' / '));
+    if (!parts.length) return '';
+    var by = o.provider && o.provider.name;
+    return parts.join(' · ') + '<br><small>Line from ESPN' + (by ? ' (' + esc(by) + ')' : '') + ', may lag the live market</small>';
+  }
+  function renderBook() {
+    if (!game) return;
+    $('bookLine').innerHTML = oddsLine();
+    var site = cleanSite(prefs.book), editing = $('bookForm').dataset.editing === '1';
+    $('bookSaved').hidden = !site || editing;
+    $('bookForm').hidden = !!site && !editing;
+    $('bookRemove').hidden = !site;
+    if (site && !editing) {
+      var host = siteHost(site), c = gcomp();
+      var away = side(c, 'away').team || side(comp(game.ev), 'away').team || {}, home = side(c, 'home').team || side(comp(game.ev), 'home').team || {};
+      var parts = host.split('.'), base = parts.length > 2 && parts[parts.length - 1].length > 2 ? parts.slice(-2).join('.') : host;
+      var q = 'site:' + base + ' ' + teamName(away) + ' vs ' + teamName(home) + ' live odds';
+      $('bookOpen').href = site;
+      $('bookOpen').textContent = 'Open ' + base + ' ↗';
+      $('bookFind').textContent = 'This game on ' + base.split('.')[0] + ' ↗';
+      $('bookFind').href = 'https://www.google.com/search?q=' + encodeURIComponent(q);
+    }
+  }
+  function closeBook() { $('bookPanel').hidden = true; $('btnBook').setAttribute('aria-expanded', 'false'); $('bookForm').dataset.editing = ''; }
+  $('btnBook').addEventListener('click', function () {
+    if (!$('bookPanel').hidden) { closeBook(); return; }
+    $('bookPanel').hidden = false; $('btnBook').setAttribute('aria-expanded', 'true');
+    $('bookErr').hidden = true; $('bookIn').value = prefs.book || '';
+    renderBook();
+    if (!cleanSite(prefs.book)) setTimeout(function () { $('bookIn').focus(); }, 60);
+  });
+  $('bookForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var v = cleanSite($('bookIn').value);
+    if (!v) { $('bookErr').hidden = false; return; }
+    prefs.book = v; save(); $('bookErr').hidden = true; $('bookForm').dataset.editing = ''; renderBook();
+  });
+  $('bookChange').addEventListener('click', function () { $('bookForm').dataset.editing = '1'; $('bookIn').value = prefs.book || ''; renderBook(); $('bookIn').focus(); });
+  $('bookRemove').addEventListener('click', function () { prefs.book = ''; save(); $('bookIn').value = ''; $('bookForm').dataset.editing = ''; renderBook(); });
 
   // tabs
   function setTab(t) {

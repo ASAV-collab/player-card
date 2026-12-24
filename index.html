@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=4">
 <link rel="icon" type="image/png" href="favicon.png?v=4">
 <link rel="manifest" href="manifest.json?v=4">
-<link rel="stylesheet" href="styles.css?v=7">
+<link rel="stylesheet" href="styles.css?v=9">
 </head>
 <body>
 <main class="card" id="card">
@@ -46,7 +46,27 @@
   <section id="gameView" hidden>
     <div class="gv-top">
       <button class="btn outline-btn back" id="btnBack" type="button">‹ Games</button>
-      <a class="chip ext" id="espnLink" target="_blank" rel="noopener" hidden>Open on ESPN ↗</a>
+      <div class="gv-links">
+        <button class="chip quiet" id="btnBook" type="button" aria-expanded="false">Lines</button>
+        <a class="chip ext" id="espnLink" target="_blank" rel="noopener" hidden>ESPN ↗</a>
+      </div>
+    </div>
+    <div class="book" id="bookPanel" hidden>
+      <div class="book-line" id="bookLine"></div>
+      <div id="bookSaved" hidden>
+        <div class="book-links">
+          <a class="btn gold-btn" id="bookFind" target="_blank" rel="noopener noreferrer">This game ↗</a>
+          <a class="btn outline-btn" id="bookOpen" target="_blank" rel="noopener noreferrer">Open my site ↗</a>
+        </div>
+        <button class="linkish" id="bookChange" type="button">Change site</button>
+      </div>
+      <form id="bookForm" hidden autocomplete="off">
+        <label class="book-lbl" for="bookIn">Your sportsbook (name or website)</label>
+        <div class="book-row"><input id="bookIn" type="text" inputmode="url" placeholder="DraftKings, FanDuel…" autocapitalize="none" spellcheck="false" enterkeyhint="done"><button class="btn gold-btn" type="submit">Save</button></div>
+        <p class="book-err" id="bookErr" hidden>That doesn't look like a website address.</p>
+        <button class="linkish" id="bookRemove" type="button" hidden>Remove saved site</button>
+      </form>
+      <p class="book-note">Opens your site in a new tab. Sports Live never places bets or sees your account.</p>
     </div>
     <div class="gv-score" id="gvScore"></div>
     <div class="watch" id="gvWatch" hidden></div>
@@ -69,6 +89,6 @@
   <footer class="foot">Scores and clips from ESPN's public feed · Live games refresh on their own</footer>
 </main>
 
-<script src="app.js?v=8"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>
