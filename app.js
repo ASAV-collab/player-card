@@ -3,7 +3,7 @@
   // Sports Live: live scores, play-by-play and highlight clips from ESPN's public feed.
   // Your picks (league, favorite teams, sound) are saved only on this device.
   var KEY = 'sports_live_v1';
-  var APP_VERSION = 18;
+  var APP_VERSION = 19;
   var API = 'https://site.api.espn.com/apis/site/v2/sports/';
 
   var LEAGUES = [
@@ -378,8 +378,9 @@
   function gameCard(e, lk, withLeague) {
       var c = comp(e), s = stateOf(e), away = side(c, 'away'), home = side(c, 'home');
       var fav = [away, home].some(function (x) { return x.team && isFav(x.team.id, lk); });
-      var hasVid = highlightsOf(e).length > 0;
+      var hasVid = highlightsOf(e).length > 0, pk = pickOf(e);
       var foot = '';
+      if (pk && pk.draw && s !== 'post') foot = 'Draw ' + mlText(pk.draw.ml) + (pk.draw.pct != null ? ' · ' + pk.draw.pct + '%' : '');
       if (c.situation && c.situation.lastPlay && c.situation.lastPlay.text && s === 'in') foot = 'Last play: ' + c.situation.lastPlay.text;
       else if (s === 'in' && c.situation && c.situation.downDistanceText) foot = c.situation.downDistanceText;
       else if (s === 'pre') { var tv = broadcasts(c); foot = (tv.length ? 'On ' + tv.join(', ') : '') + (c.venue && c.venue.fullName ? (tv.length ? ' · ' : '') + c.venue.fullName : ''); }
@@ -388,15 +389,54 @@
       return '<button type="button" class="game' + (s === 'in' ? ' live' : '') + (fav ? ' fav' : '') + '" data-id="' + esc(e.id) + '" data-lk="' + esc(lk) + '">' +
         '<div class="g-status">' + (s === 'in' ? '<span class="live-dot"></span>' : '') + (withLeague && L ? '<span class="g-lg">' + L.ico + ' ' + esc(L.name) + '</span>' : '') + esc(statusText(e)) +
         (hasVid ? '<span class="g-vid">▶ Clips</span>' : '') + '</div>' +
-        teamRow(away, s, lk) + teamRow(home, s, lk) +
+        teamRow(away, s, lk, pk) + teamRow(home, s, lk, pk) +
         (foot ? '<div class="g-foot">' + esc(foot) + '</div>' : '') +
         '</button>';
   }
-  function teamRow(x, s, lk) {
+  // ---------- likely winner (information only, from ESPN's odds feed) ----------
+  function mlNum(v) {
+    if (v == null || v === '') return null;
+    if (typeof v === 'number') return v;
+    var t = String(v).trim().toUpperCase();
+    if (t === 'EVEN' || t === 'EV') return 100;
+    var n = parseFloat(t.replace('+', ''));
+    return isNaN(n) ? null : n;
+  }
+  function mlProb(m) { return m == null ? null : (m < 0 ? -m / (-m + 100) : 100 / (m + 100)); }
+  function mlText(m) { return m == null ? '' : (m > 0 ? '+' + m : String(m)); }
+  function sideMl(o, k) {
+    var ml = o.moneyline && o.moneyline[k];
+    var v = ml && ((ml.close && ml.close.odds) || (ml.current && ml.current.odds) || (ml.open && ml.open.odds));
+    if (v == null) { var t = o[k + 'TeamOdds']; v = t && (t.moneyLine != null ? t.moneyLine : (t.current && t.current.moneyLine && t.current.moneyLine.american)); }
+    return mlNum(v);
+  }
+  function pickOf(e) {
+    var c = comp(e), o = c.odds && c.odds[0];
+    if (!o) return null;
+    var h = sideMl(o, 'home'), a = sideMl(o, 'away');
+    var d = mlNum((o.drawOdds && o.drawOdds.moneyLine) != null ? o.drawOdds.moneyLine : (o.moneyline && o.moneyline.draw && o.moneyline.draw.close && o.moneyline.draw.close.odds));
+    var fav = null;
+    if (o.homeTeamOdds && o.homeTeamOdds.favorite) fav = 'home';
+    else if (o.awayTeamOdds && o.awayTeamOdds.favorite) fav = 'away';
+    else if (h != null && a != null && h !== a) fav = h < a ? 'home' : 'away';
+    if (!fav) return null;
+    var ph = mlProb(h), pa = mlProb(a), pd = mlProb(d), tot = (ph || 0) + (pa || 0) + (pd || 0);
+    var pct = function (p) { return p != null && ph != null && pa != null && tot ? Math.round(p / tot * 100) : null; };
+    return { fav: fav, home: { ml: h, pct: pct(ph) }, away: { ml: a, pct: pct(pa) }, draw: d != null ? { ml: d, pct: pct(pd) } : null, by: o.provider && (o.provider.displayName || o.provider.name) };
+  }
+  function pickBadge(pk, k) {
+    if (!pk) return '';
+    var up = pk.fav === k, x = pk[k], bits = [];
+    if (x.ml != null) bits.push(mlText(x.ml));
+    if (x.pct != null) bits.push(x.pct + '%');
+    return '<span class="g-pick ' + (up ? 'up' : 'down') + '" title="' + (up ? 'Favored to win' : 'Underdog') + '">' + (up ? '👍' : '👎') + (bits.length ? ' ' + esc(bits.join(' · ')) : '') + '</span>';
+  }
+  function teamRow(x, s, lk, pk) {
     var t = x.team || {}, rec = (x.records && x.records[0] && x.records[0].summary) || '';
     var lose = s === 'post' && x.winner === false;
     return '<div class="g-team' + (lose ? ' lose' : '') + '">' + img(t.logo || (t.logos && t.logos[0] && t.logos[0].href)) +
       '<span class="g-name">' + (isFav(t.id, lk) ? '★ ' : '') + esc(teamName(t)) + (rec ? '<small>' + esc(rec) + '</small>' : '') + '</span>' +
+      (s !== 'post' && pk ? pickBadge(pk, x.homeAway === 'home' ? 'home' : 'away') : '') +
       '<span class="g-sc">' + (s === 'pre' ? '' : esc(x.score == null ? '' : (typeof x.score === 'object' ? x.score.displayValue : x.score))) + '</span></div>';
   }
   $('games').addEventListener('click', function (e) {
@@ -463,6 +503,18 @@
   }
   function logoOf(t) { return t ? (t.logo || (t.logos && t.logos[0] && t.logos[0].href)) : ''; }
 
+  function headPick(g, s, bAway, bHome) {
+    if (s === 'post') return '';
+    var pk = pickOf(g.ev), out = [];
+    var ab = function (bx) { var t = bx.team || {}; return esc(t.abbreviation || teamName(t)); };
+    if (pk) {
+      var one = function (k, bx) { var x = pk[k], up = pk.fav === k; return (up ? '👍 ' : '👎 ') + ab(bx) + (x.ml != null ? ' ' + esc(mlText(x.ml)) : '') + (x.pct != null ? ' (' + x.pct + '%)' : ''); };
+      out.push('Odds: ' + one('away', bAway) + ' · ' + one('home', bHome) + (pk.draw ? ' · Draw ' + esc(mlText(pk.draw.ml)) : ''));
+    }
+    var pr = predictorLine();
+    if (pr) out.push(pr.replace(/<br>$/, ''));
+    return out.length ? '<div class="sb-pick">' + out.join('<br>') + '</div>' : '';
+  }
   function renderHeader() {
     var g = game, c = gcomp(), bc = comp(g.ev), st = (c.status || bc.status || {}).type || {}, s = st.state || 'pre';
     var away = side(c, 'away'), home = side(c, 'home');
@@ -487,7 +539,7 @@
     }
     $('gvScore').innerHTML = '<div class="sb">' + teamBlock(away, bAway) +
       '<div class="sb-mid">' + mid + '<div class="sb-st' + (s === 'in' ? ' live' : '') + '">' + (s === 'in' ? '<span class="live-dot"></span>' : '') + esc(stTxt) + '</div></div>' +
-      teamBlock(home, bHome) + '</div>' + (sit ? '<div class="sb-sit">' + esc(sit) + '</div>' : '');
+      teamBlock(home, bHome) + '</div>' + (sit ? '<div class="sb-sit">' + esc(sit) + '</div>' : '') + headPick(g, s, bAway, bHome);
     var tv = broadcasts(bc);
     if (s !== 'post') {
       $('gvWatch').hidden = false;
@@ -540,19 +592,27 @@
     return { name: b.name, live: root + b.live, league: lp ? root + lp : '' };
   }
   function siteHost(u) { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return ''; } }
+  function predictorLine() {
+    var p = game.sum && game.sum.predictor, c = comp(game.ev);
+    if (!p || !p.homeTeam || !p.awayTeam) return '';
+    var hp = parseFloat(p.homeTeam.gameProjection), ap = parseFloat(p.awayTeam.gameProjection);
+    if (isNaN(hp) || isNaN(ap)) return '';
+    var name = function (k) { var t = side(c, k).team || {}; return t.abbreviation || teamName(t); };
+    var up = hp >= ap ? 'home' : 'away';
+    return 'ESPN win chance: ' + (up === 'away' ? '👍 ' : '👎 ') + esc(name('away')) + ' ' + ap.toFixed(0) + '% · ' + (up === 'home' ? '👍 ' : '👎 ') + esc(name('home')) + ' ' + hp.toFixed(0) + '%<br>';
+  }
   function oddsLine() {
     var c = comp(game.ev), o = (c.odds && c.odds[0]) || (game.sum && game.sum.pickcenter && game.sum.pickcenter[0]);
-    if (!o) return '';
+    if (!o) { var pr = predictorLine(); return pr ? pr + '<small>From ESPN. Info only.</small>' : ''; }
     var parts = [];
     if (o.details) parts.push(esc(o.details));
     if (o.overUnder != null) parts.push('O/U ' + esc(o.overUnder));
-    var ml = [];
-    if (o.awayTeamOdds && o.awayTeamOdds.moneyLine != null) ml.push(esc(o.awayTeamOdds.moneyLine));
-    if (o.homeTeamOdds && o.homeTeamOdds.moneyLine != null) ml.push(esc(o.homeTeamOdds.moneyLine));
-    if (ml.length === 2) parts.push('ML ' + ml.join(' / '));
-    if (!parts.length) return '';
-    var by = o.provider && o.provider.name;
-    return parts.join(' · ') + '<br><small>Line from ESPN' + (by ? ' (' + esc(by) + ')' : '') + ', may lag the live market</small>';
+    var a = sideMl(o, 'away'), h = sideMl(o, 'home');
+    if (a != null && h != null) parts.push('ML ' + esc(mlText(a)) + ' / ' + esc(mlText(h)));
+    var pred = predictorLine();
+    if (!parts.length && !pred) return '';
+    var by = o.provider && (o.provider.displayName || o.provider.name);
+    return (parts.length ? parts.join(' · ') + '<br>' : '') + pred + '<small>Line from ESPN' + (by ? ' (' + esc(by) + ')' : '') + ', may lag the live market. Info only.</small>';
   }
   function renderBook() {
     if (!game) return;
