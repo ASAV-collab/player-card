@@ -3,7 +3,7 @@
   // Sports Live: live scores, play-by-play and highlight clips from ESPN's public feed.
   // Your picks (league, favorite teams, sound) are saved only on this device.
   var KEY = 'sports_live_v1';
-  var APP_VERSION = 19;
+  var APP_VERSION = 20;
   var API = 'https://site.api.espn.com/apis/site/v2/sports/';
 
   var LEAGUES = [
@@ -380,11 +380,11 @@
       var fav = [away, home].some(function (x) { return x.team && isFav(x.team.id, lk); });
       var hasVid = highlightsOf(e).length > 0, pk = pickOf(e);
       var foot = '';
-      if (pk && pk.draw && s !== 'post') foot = 'Draw ' + mlText(pk.draw.ml) + (pk.draw.pct != null ? ' · ' + pk.draw.pct + '%' : '');
       if (c.situation && c.situation.lastPlay && c.situation.lastPlay.text && s === 'in') foot = 'Last play: ' + c.situation.lastPlay.text;
       else if (s === 'in' && c.situation && c.situation.downDistanceText) foot = c.situation.downDistanceText;
       else if (s === 'pre') { var tv = broadcasts(c); foot = (tv.length ? 'On ' + tv.join(', ') : '') + (c.venue && c.venue.fullName ? (tv.length ? ' · ' : '') + c.venue.fullName : ''); }
       else if (s === 'post' && c.headlines && c.headlines[0]) foot = c.headlines[0].shortLinkText || '';
+      if (pk && pk.draw && s !== 'post') foot = 'Draw ' + mlText(pk.draw.ml) + (pk.draw.pct != null ? ' · ' + pk.draw.pct + '%' : '') + (foot ? ' · ' + foot : '');
       var L = leagueOf(lk);
       return '<button type="button" class="game' + (s === 'in' ? ' live' : '') + (fav ? ' fav' : '') + '" data-id="' + esc(e.id) + '" data-lk="' + esc(lk) + '">' +
         '<div class="g-status">' + (s === 'in' ? '<span class="live-dot"></span>' : '') + (withLeague && L ? '<span class="g-lg">' + L.ico + ' ' + esc(L.name) + '</span>' : '') + esc(statusText(e)) +
