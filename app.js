@@ -3,7 +3,7 @@
   // Sports Live: live scores, play-by-play and highlight clips from ESPN's public feed.
   // Your picks (league, favorite teams, sound) are saved only on this device.
   var KEY = 'sports_live_v1';
-  var APP_VERSION = 14;
+  var APP_VERSION = 15;
   var API = 'https://site.api.espn.com/apis/site/v2/sports/';
 
   var LEAGUES = [
@@ -139,7 +139,9 @@
     var st = (comp(e).status || e.status || {}).type || {};
     if (st.state === 'pre') {
       var d = new Date(e.date);
-      return isNaN(d) ? (st.shortDetail || 'Scheduled') : (dayOffset === 0 || dayOffset === 1 ? clock(d) : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ' · ' + clock(d));
+      if (isNaN(d)) return st.shortDetail || 'Scheduled';
+      // Same day as the one you're looking at: just the time. Otherwise add the day so late games aren't confusing.
+      return sameDay(e.date) ? clock(d) : d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) + ' · ' + clock(d);
     }
     return st.shortDetail || st.detail || '';
   }
