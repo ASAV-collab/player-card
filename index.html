@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=4">
 <link rel="icon" type="image/png" href="favicon.png?v=4">
 <link rel="manifest" href="manifest.json?v=4">
-<link rel="stylesheet" href="styles.css?v=11">
+<link rel="stylesheet" href="styles.css?v=12">
 </head>
 <body>
 <main class="card" id="card">
@@ -58,7 +58,16 @@
           <a class="btn gold-btn" id="bookFind" target="_blank" rel="noopener noreferrer">This game ↗</a>
           <a class="btn outline-btn" id="bookOpen" target="_blank" rel="noopener noreferrer">Open my site ↗</a>
         </div>
-        <button class="linkish" id="bookChange" type="button">Change site</button>
+        <div class="book-more">
+          <button class="linkish" id="pageSet" type="button">Use my own page for this league</button>
+          <button class="linkish" id="bookChange" type="button">Change site</button>
+        </div>
+        <form id="pageForm" hidden autocomplete="off">
+          <label class="book-lbl" for="pageIn" id="pageLbl">Paste the link to your page for this league</label>
+          <div class="book-row"><input id="pageIn" type="url" inputmode="url" placeholder="https://…" autocapitalize="none" spellcheck="false" enterkeyhint="done"><button class="btn gold-btn" type="submit">Save</button></div>
+          <p class="book-err" id="pageErr" hidden>That doesn't look like a web link.</p>
+          <button class="linkish" id="pageRemove" type="button" hidden>Stop using my own page</button>
+        </form>
       </div>
       <form id="bookForm" hidden autocomplete="off">
         <label class="book-lbl" for="bookIn">Your sportsbook (name or website)</label>
@@ -89,6 +98,6 @@
   <footer class="foot">Scores and clips from ESPN's public feed · Live games refresh on their own<br><span id="appVersion"></span></footer>
 </main>
 
-<script src="app.js?v=11"></script>
+<script src="app.js?v=12"></script>
 </body>
 </html>

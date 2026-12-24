@@ -3,7 +3,7 @@
   // Sports Live: live scores, play-by-play and highlight clips from ESPN's public feed.
   // Your picks (league, favorite teams, sound) are saved only on this device.
   var KEY = 'sports_live_v1';
-  var APP_VERSION = 11;
+  var APP_VERSION = 12;
   var API = 'https://site.api.espn.com/apis/site/v2/sports/';
 
   var LEAGUES = [
@@ -29,9 +29,10 @@
         favs: Array.isArray(d.favs) ? d.favs.filter(function (x) { return typeof x === 'string'; }) : [],
         sound: d.sound !== false,
         logos: d.logos && typeof d.logos === 'object' ? d.logos : {},
-        book: typeof d.book === 'string' ? d.book : ''
+        book: typeof d.book === 'string' ? d.book : '',
+        pages: d.pages && typeof d.pages === 'object' ? d.pages : {}
       };
-    } catch (e) { return { league: 'nba', favs: [], sound: true, logos: {}, book: '' }; }
+    } catch (e) { return { league: 'nba', favs: [], sound: true, logos: {}, book: '', pages: {} }; }
   }
   var prefs = load();
   function save() { try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch (e) {} }
@@ -466,8 +467,18 @@
       var away = side(c, 'away').team || side(comp(game.ev), 'away').team || {}, home = side(c, 'home').team || side(comp(game.ev), 'home').team || {};
       var parts = host.split('.'), base = parts.length > 2 && parts[parts.length - 1].length > 2 ? parts.slice(-2).join('.') : host;
       var q = 'site:' + base + ' ' + teamName(away) + ' vs ' + teamName(home) + ' live odds';
-      var deep = bookPages(host, game.league.k);
-      if (deep) {
+      var deep = bookPages(host, game.league.k), own = cleanPage(prefs.pages[game.league.k]);
+      var lname = game.league.name.replace(/ \(.*\)$/, '');
+      $('pageSet').textContent = own ? 'Change my ' + lname + ' page' : 'Use my own page for ' + lname;
+      $('pageLbl').textContent = 'Paste the link to your ' + lname + ' page';
+      $('pageRemove').hidden = !own;
+      if (own) {
+        // A page you saved yourself for this league always comes first.
+        $('bookFind').href = own;
+        $('bookFind').textContent = 'My ' + lname + ' page ↗';
+        $('bookOpen').href = deep ? deep.live : site;
+        $('bookOpen').textContent = deep ? 'Live now ↗' : 'Home page ↗';
+      } else if (deep) {
         // Known books: go straight to that league's page (today's games, live ones included) and the live page.
         $('bookFind').href = deep.league || deep.live;
         $('bookFind').textContent = (deep.league ? game.league.name.replace(/ \(.*\)$/, '') : 'Live') + ' on ' + deep.name + ' ↗';
@@ -481,7 +492,26 @@
       }
     }
   }
-  function closeBook() { $('bookPanel').hidden = true; $('btnBook').setAttribute('aria-expanded', 'false'); $('bookForm').dataset.editing = ''; }
+  // Your own page for a league keeps its full link (unlike the site, which keeps only the domain).
+  function cleanPage(v) {
+    v = String(v || '').trim();
+    if (!v) return '';
+    if (!/^https?:\/\//i.test(v)) v = 'https://' + v;
+    try { var u = new URL(v); if (!/\./.test(u.hostname)) return ''; u.protocol = 'https:'; return u.href; } catch (e) { return ''; }
+  }
+  $('pageSet').addEventListener('click', function () {
+    var f = $('pageForm'); f.hidden = !f.hidden; $('pageErr').hidden = true;
+    $('pageIn').value = (game && prefs.pages[game.league.k]) || '';
+    if (!f.hidden) $('pageIn').focus();
+  });
+  $('pageForm').addEventListener('submit', function (e) {
+    e.preventDefault(); if (!game) return;
+    var v = cleanPage($('pageIn').value);
+    if (!v) { $('pageErr').hidden = false; return; }
+    prefs.pages[game.league.k] = v; save(); $('pageForm').hidden = true; renderBook();
+  });
+  $('pageRemove').addEventListener('click', function () { if (!game) return; delete prefs.pages[game.league.k]; save(); $('pageIn').value = ''; $('pageForm').hidden = true; renderBook(); });
+  function closeBook() { $('pageForm').hidden = true; $('bookPanel').hidden = true; $('btnBook').setAttribute('aria-expanded', 'false'); $('bookForm').dataset.editing = ''; }
   $('btnBook').addEventListener('click', function () {
     if (!$('bookPanel').hidden) { closeBook(); return; }
     $('bookPanel').hidden = false; $('btnBook').setAttribute('aria-expanded', 'true');
