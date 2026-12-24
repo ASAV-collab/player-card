@@ -3,7 +3,7 @@
   // Sports Live: live scores, play-by-play and highlight clips from ESPN's public feed.
   // Your picks (league, favorite teams, sound) are saved only on this device.
   var KEY = 'sports_live_v1';
-  var APP_VERSION = 12;
+  var APP_VERSION = 13;
   var API = 'https://site.api.espn.com/apis/site/v2/sports/';
 
   var LEAGUES = [
@@ -458,66 +458,78 @@
   function renderBook() {
     if (!game) return;
     $('bookLine').innerHTML = oddsLine();
-    var site = cleanSite(prefs.book), editing = $('bookForm').dataset.editing === '1';
-    $('bookSaved').hidden = !site || editing;
-    $('bookForm').hidden = !!site && !editing;
+    var lk = game.league.k, lname = game.league.name.replace(/ \(.*\)$/, '');
+    var site = cleanSite(prefs.book), editingSite = $('bookForm').dataset.editing === '1';
+    var ownLeague = cleanPage(prefs.pages[lk]), ownAll = cleanPage(prefs.pages.all), own = ownLeague || ownAll;
+    var editingPage = $('pageForm').dataset.editing === '1';
+    // Page link: shown open until you've saved one, then tucked behind "Change my page".
+    $('pageForm').hidden = !!own && !editingPage;
+    $('pageLbl').textContent = 'Paste your ' + lname + ' page link';
+    $('pageSet').hidden = !own || editingPage;
+    $('pageSet').textContent = 'Change my page';
+    $('pageRemove').hidden = !own;
+    // Sportsbook name: only asked for when you open it.
+    $('bookForm').hidden = !editingSite;
     $('bookRemove').hidden = !site;
-    if (site && !editing) {
-      var host = siteHost(site), c = gcomp();
+    $('bookChange').textContent = site ? 'Change sportsbook' : 'Or type your sportsbook name';
+    var find = '', findTxt = '', open = '', openTxt = '';
+    var host = site ? siteHost(site) : '', deep = site ? bookPages(host, lk) : null;
+    if (own) {
+      // A page you saved yourself always comes first.
+      find = own; findTxt = (ownLeague ? 'My ' + lname + ' page' : 'My page') + ' ↗';
+      if (deep) { open = deep.live; openTxt = 'Live now ↗'; } else if (site && siteHost(site) !== siteHost(own)) { open = site; openTxt = 'Home page ↗'; }
+    } else if (deep) {
+      find = deep.league || deep.live; findTxt = (deep.league ? lname : 'Live') + ' on ' + deep.name + ' ↗';
+      open = deep.live; openTxt = 'Live now ↗';
+    } else if (site) {
+      var c = gcomp();
       var away = side(c, 'away').team || side(comp(game.ev), 'away').team || {}, home = side(c, 'home').team || side(comp(game.ev), 'home').team || {};
       var parts = host.split('.'), base = parts.length > 2 && parts[parts.length - 1].length > 2 ? parts.slice(-2).join('.') : host;
-      var q = 'site:' + base + ' ' + teamName(away) + ' vs ' + teamName(home) + ' live odds';
-      var deep = bookPages(host, game.league.k), own = cleanPage(prefs.pages[game.league.k]);
-      var lname = game.league.name.replace(/ \(.*\)$/, '');
-      $('pageSet').textContent = own ? 'Change my ' + lname + ' page' : 'Use my own page for ' + lname;
-      $('pageLbl').textContent = 'Paste the link to your ' + lname + ' page';
-      $('pageRemove').hidden = !own;
-      if (own) {
-        // A page you saved yourself for this league always comes first.
-        $('bookFind').href = own;
-        $('bookFind').textContent = 'My ' + lname + ' page ↗';
-        $('bookOpen').href = deep ? deep.live : site;
-        $('bookOpen').textContent = deep ? 'Live now ↗' : 'Home page ↗';
-      } else if (deep) {
-        // Known books: go straight to that league's page (today's games, live ones included) and the live page.
-        $('bookFind').href = deep.league || deep.live;
-        $('bookFind').textContent = (deep.league ? game.league.name.replace(/ \(.*\)$/, '') : 'Live') + ' on ' + deep.name + ' ↗';
-        $('bookOpen').href = deep.live;
-        $('bookOpen').textContent = 'Live now ↗';
-      } else {
-        $('bookFind').href = 'https://www.google.com/search?q=' + encodeURIComponent(q);
-        $('bookFind').textContent = 'This game on ' + base.split('.')[0] + ' ↗';
-        $('bookOpen').href = site;
-        $('bookOpen').textContent = 'Home page ↗';
-      }
+      find = 'https://www.google.com/search?q=' + encodeURIComponent('site:' + base + ' ' + teamName(away) + ' vs ' + teamName(home) + ' live odds');
+      findTxt = 'This game on ' + base.split('.')[0] + ' ↗';
+      open = site; openTxt = 'Home page ↗';
     }
+    $('bookSaved').hidden = !find;
+    if (find) { $('bookFind').href = find; $('bookFind').textContent = findTxt; }
+    $('bookOpen').hidden = !open;
+    if (open) { $('bookOpen').href = open; $('bookOpen').textContent = openTxt; }
+    $('bookSaved').querySelector('.book-links').style.gridTemplateColumns = open ? '' : '1fr';
   }
   // Your own page for a league keeps its full link (unlike the site, which keeps only the domain).
   function cleanPage(v) {
     v = String(v || '').trim();
     if (!v) return '';
+    var m = v.match(/https?:\/\/[^\s<>"']+/i); // a share sheet can add a title before the link
+    if (m) v = m[0]; else if (/\s/.test(v)) return '';
     if (!/^https?:\/\//i.test(v)) v = 'https://' + v;
     try { var u = new URL(v); if (!/\./.test(u.hostname)) return ''; u.protocol = 'https:'; return u.href; } catch (e) { return ''; }
   }
   $('pageSet').addEventListener('click', function () {
-    var f = $('pageForm'); f.hidden = !f.hidden; $('pageErr').hidden = true;
-    $('pageIn').value = (game && prefs.pages[game.league.k]) || '';
-    if (!f.hidden) $('pageIn').focus();
+    if (!game) return;
+    $('pageForm').dataset.editing = '1'; $('pageErr').hidden = true;
+    $('pageIn').value = prefs.pages[game.league.k] || prefs.pages.all || '';
+    $('pageAll').checked = !prefs.pages[game.league.k] && !!prefs.pages.all;
+    renderBook(); $('pageIn').focus();
   });
   $('pageForm').addEventListener('submit', function (e) {
     e.preventDefault(); if (!game) return;
     var v = cleanPage($('pageIn').value);
     if (!v) { $('pageErr').hidden = false; return; }
-    prefs.pages[game.league.k] = v; save(); $('pageForm').hidden = true; renderBook();
+    if ($('pageAll').checked) { prefs.pages.all = v; delete prefs.pages[game.league.k]; } else prefs.pages[game.league.k] = v;
+    save(); $('pageErr').hidden = true; $('pageForm').dataset.editing = ''; renderBook();
   });
-  $('pageRemove').addEventListener('click', function () { if (!game) return; delete prefs.pages[game.league.k]; save(); $('pageIn').value = ''; $('pageForm').hidden = true; renderBook(); });
-  function closeBook() { $('pageForm').hidden = true; $('bookPanel').hidden = true; $('btnBook').setAttribute('aria-expanded', 'false'); $('bookForm').dataset.editing = ''; }
+  $('pageRemove').addEventListener('click', function () {
+    if (!game) return;
+    if (prefs.pages[game.league.k]) delete prefs.pages[game.league.k]; else delete prefs.pages.all;
+    save(); $('pageIn').value = ''; $('pageAll').checked = false; $('pageForm').dataset.editing = ''; renderBook();
+  });
+  function closeBook() { $('bookPanel').hidden = true; $('btnBook').setAttribute('aria-expanded', 'false'); $('bookForm').dataset.editing = ''; $('pageForm').dataset.editing = ''; }
   $('btnBook').addEventListener('click', function () {
     if (!$('bookPanel').hidden) { closeBook(); return; }
     $('bookPanel').hidden = false; $('btnBook').setAttribute('aria-expanded', 'true');
     $('bookErr').hidden = true; $('bookIn').value = prefs.book || '';
+    $('pageErr').hidden = true;
     renderBook();
-    if (!cleanSite(prefs.book)) setTimeout(function () { $('bookIn').focus(); }, 60);
   });
   $('bookForm').addEventListener('submit', function (e) {
     e.preventDefault();

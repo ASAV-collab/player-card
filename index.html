@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=4">
 <link rel="icon" type="image/png" href="favicon.png?v=4">
 <link rel="manifest" href="manifest.json?v=4">
-<link rel="stylesheet" href="styles.css?v=12">
+<link rel="stylesheet" href="styles.css?v=13">
 </head>
 <body>
 <main class="card" id="card">
@@ -58,16 +58,17 @@
           <a class="btn gold-btn" id="bookFind" target="_blank" rel="noopener noreferrer">This game ↗</a>
           <a class="btn outline-btn" id="bookOpen" target="_blank" rel="noopener noreferrer">Open my site ↗</a>
         </div>
-        <div class="book-more">
-          <button class="linkish" id="pageSet" type="button">Use my own page for this league</button>
-          <button class="linkish" id="bookChange" type="button">Change site</button>
-        </div>
-        <form id="pageForm" hidden autocomplete="off">
-          <label class="book-lbl" for="pageIn" id="pageLbl">Paste the link to your page for this league</label>
-          <div class="book-row"><input id="pageIn" type="url" inputmode="url" placeholder="https://…" autocapitalize="none" spellcheck="false" enterkeyhint="done"><button class="btn gold-btn" type="submit">Save</button></div>
-          <p class="book-err" id="pageErr" hidden>That doesn't look like a web link.</p>
-          <button class="linkish" id="pageRemove" type="button" hidden>Stop using my own page</button>
-        </form>
+      </div>
+      <form id="pageForm" autocomplete="off">
+        <label class="book-lbl" for="pageIn" id="pageLbl">Paste your page link for this league</label>
+        <div class="book-row"><input id="pageIn" type="text" inputmode="url" placeholder="Paste a link from your phone" autocapitalize="none" spellcheck="false" enterkeyhint="done"><button class="btn gold-btn" type="submit">Save</button></div>
+        <label class="book-check"><input type="checkbox" id="pageAll"> Use this link for every sport</label>
+        <p class="book-err" id="pageErr" hidden>I couldn't find a web link in that. Copy the page's address and paste it here.</p>
+      </form>
+      <div class="book-more">
+        <button class="linkish" id="pageSet" type="button" hidden>Change my page</button>
+        <button class="linkish" id="pageRemove" type="button" hidden>Stop using my page</button>
+        <button class="linkish" id="bookChange" type="button">Sportsbook name</button>
       </div>
       <form id="bookForm" hidden autocomplete="off">
         <label class="book-lbl" for="bookIn">Your sportsbook (name or website)</label>
@@ -75,7 +76,7 @@
         <p class="book-err" id="bookErr" hidden>That doesn't look like a website address.</p>
         <button class="linkish" id="bookRemove" type="button" hidden>Remove saved site</button>
       </form>
-      <p class="book-note">Opens your sportsbook in a new tab or its app. Sports Live never places bets or sees your account.</p>
+      <p class="book-note">Opens your sportsbook in a new tab or its app. Your links stay on this phone. Sports Live never places bets or sees your account.</p>
     </div>
     <div class="gv-score" id="gvScore"></div>
     <div class="watch" id="gvWatch" hidden></div>
@@ -98,6 +99,6 @@
   <footer class="foot">Scores and clips from ESPN's public feed · Live games refresh on their own<br><span id="appVersion"></span></footer>
 </main>
 
-<script src="app.js?v=12"></script>
+<script src="app.js?v=13"></script>
 </body>
 </html>

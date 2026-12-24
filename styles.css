@@ -186,7 +186,10 @@ a{color:inherit}
 .book-row input{flex:1;min-width:0;min-height:42px;border-radius:12px;border:1.5px solid #3A4560;background:#0B0F17;color:var(--text);padding:8px 12px;font-size:16px;outline:none}
 .book-row input:focus{border-color:var(--gold2)}
 .book-more{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
-#pageForm{margin-top:8px}
+#pageForm{margin-top:4px}
+.book-check{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);margin-top:8px}
+.book-check input{width:18px;height:18px;accent-color:var(--gold2)}
+#bookSaved+#pageForm{margin-top:10px}
 .book-err{color:#FF7B7B;font-size:12px;margin:6px 0 0}
 .book-note{font-size:11px;color:#5F6B86;margin:8px 0 0}
 [hidden]{display:none!important}
