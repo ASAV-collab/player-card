@@ -3,7 +3,7 @@
   // Sports Live: live scores, play-by-play and highlight clips from ESPN's public feed.
   // Your picks (league, favorite teams, sound) are saved only on this device.
   var KEY = 'sports_live_v1';
-  var APP_VERSION = 22;
+  var APP_VERSION = 23;
   var API = 'https://site.api.espn.com/apis/site/v2/sports/';
 
   var LEAGUES = [
@@ -484,7 +484,7 @@
     }
     bits.push(up ? 'Favored by the odds' : 'Underdog by the odds');
     var mr = recOf(me, 'total'), tr = recOf(them, 'total'), mp = winPct(mr, soccer), tp = winPct(tr, soccer);
-    if (mr) bits.push(mp != null && tp != null && mp !== tp ? (mp > tp ? 'better record ' : 'worse record ') + mr : 'record ' + mr);
+    if (mr) bits.push(!soccer && mp != null && tp != null && mp !== tp ? (mp > tp ? 'better record ' : 'worse record ') + mr : 'record ' + mr);
     var hr = recOf(me, k === 'home' ? 'home' : 'road');
     if (hr) bits.push((k === 'home' ? 'home ' : 'away ') + hr);
     else bits.push(k === 'home' ? 'at home' : 'on the road');
