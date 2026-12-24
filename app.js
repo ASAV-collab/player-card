@@ -420,8 +420,23 @@
       var u = new URL(v);
       if (u.protocol !== 'https:' && u.protocol !== 'http:') return '';
       if (!/\./.test(u.hostname) || /\s/.test(u.hostname)) return '';
-      return 'https://' + u.host + (u.pathname === '/' ? '' : u.pathname);
+      return 'https://' + u.host; // only the site itself; any page path you pasted is dropped
     } catch (e) { return ''; }
+  }
+  // Sportsbooks don't publish addresses for single games, but some have stable league and live pages.
+  var BOOK_PAGES = {
+    'sportsbook.draftkings.com': { name: 'DraftKings', live: '/live',
+      leagues: { nba: '/leagues/basketball/nba', nfl: '/leagues/football/nfl', nhl: '/leagues/hockey/nhl', mlb: '/leagues/baseball/mlb', wnba: '/leagues/basketball/wnba' } },
+    'sportsbook.fanduel.com': { name: 'FanDuel', live: '/live',
+      leagues: { nba: '/navigation/nba', nfl: '/navigation/nfl', nhl: '/navigation/nhl', mlb: '/navigation/mlb', wnba: '/navigation/wnba', cbb: '/navigation/ncaab', cfb: '/navigation/ncaaf' } }
+  };
+  function bookPages(host, leagueKey) {
+    // Match any address on the book's domain, like fanduel.com or a pasted main-menu link.
+    var key = null;
+    Object.keys(BOOK_PAGES).forEach(function (h) { var dom = h.split('.').slice(-2).join('.'); if (host === dom || host.slice(-dom.length - 1) === '.' + dom) key = h; });
+    var b = key && BOOK_PAGES[key]; if (!b) return null;
+    var root = 'https://' + key, lp = b.leagues[leagueKey];
+    return { name: b.name, live: root + b.live, league: lp ? root + lp : '' };
   }
   function siteHost(u) { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return ''; } }
   function oddsLine() {
@@ -450,10 +465,19 @@
       var away = side(c, 'away').team || side(comp(game.ev), 'away').team || {}, home = side(c, 'home').team || side(comp(game.ev), 'home').team || {};
       var parts = host.split('.'), base = parts.length > 2 && parts[parts.length - 1].length > 2 ? parts.slice(-2).join('.') : host;
       var q = 'site:' + base + ' ' + teamName(away) + ' vs ' + teamName(home) + ' live odds';
-      $('bookOpen').href = site;
-      $('bookOpen').textContent = 'Open ' + base + ' ↗';
-      $('bookFind').textContent = 'This game on ' + base.split('.')[0] + ' ↗';
-      $('bookFind').href = 'https://www.google.com/search?q=' + encodeURIComponent(q);
+      var deep = bookPages(host, game.league.k);
+      if (deep) {
+        // Known books: go straight to that league's page (today's games, live ones included) and the live page.
+        $('bookFind').href = deep.league || deep.live;
+        $('bookFind').textContent = (deep.league ? game.league.name.replace(/ \(.*\)$/, '') : 'Live') + ' on ' + deep.name + ' ↗';
+        $('bookOpen').href = deep.live;
+        $('bookOpen').textContent = 'Live now ↗';
+      } else {
+        $('bookFind').href = 'https://www.google.com/search?q=' + encodeURIComponent(q);
+        $('bookFind').textContent = 'This game on ' + base.split('.')[0] + ' ↗';
+        $('bookOpen').href = site;
+        $('bookOpen').textContent = 'Open ' + base + ' ↗';
+      }
     }
   }
   function closeBook() { $('bookPanel').hidden = true; $('btnBook').setAttribute('aria-expanded', 'false'); $('bookForm').dataset.editing = ''; }
