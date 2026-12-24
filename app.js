@@ -226,10 +226,22 @@
       var ra = stateOf(a) === 'in' ? 0 : stateOf(a) === 'pre' ? 1 : 2, rb = stateOf(b) === 'in' ? 0 : stateOf(b) === 'pre' ? 1 : 2;
       return ra - rb || (ra === 1 ? new Date(a.date) - new Date(b.date) : new Date(b.date) - new Date(a.date));
     });
-    var html = tennisNote ? '<div class="tour-note">' + esc(tennisNote) + '</div>' : '', lastHead = '';
+    // Keep each tournament and draw (singles, doubles) together, in the order they first appear.
+    var heads = [], byHead = {};
     list.forEach(function (e) {
-      var c = comp(e), s = stateOf(e), head = [e.tour, e.group].filter(Boolean).join(' · ');
-      if (head !== lastHead) { html += '<div class="tour-h">' + esc(head) + '</div>'; lastHead = head; }
+      var h = [e.tour, e.group].filter(Boolean).join(' · ');
+      if (!byHead[h]) { byHead[h] = []; heads.push(h); }
+      byHead[h].push(e);
+    });
+    var html = tennisNote ? '<div class="tour-note">' + esc(tennisNote) + '</div>' : '';
+    heads.forEach(function (head) {
+      html += '<div class="tour-h">' + esc(head) + '</div>';
+      byHead[head].forEach(function (e) { html += tennisCard(e); });
+    });
+    $('games').innerHTML = html;
+  }
+  function tennisCard(e) {
+      var c = comp(e), s = stateOf(e), html = '';
       var comps = c.competitors || [];
       var a = comps.filter(function (x) { return x.order === 1; })[0] || comps[0] || {};
       var b = comps.filter(function (x) { return x.order === 2; })[0] || comps[1] || {};
@@ -237,13 +249,13 @@
       var when = s === 'pre' ? statusText(e) : (st.shortDetail || st.detail || '');
       if (tennisNote && s === 'post') { var dd = new Date(e.date); if (!isNaN(dd)) when += ' · ' + dd.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); }
       var round = c.round && c.round.displayName;
+      if (round && st.shortDetail && round.toLowerCase() === String(st.shortDetail).toLowerCase()) round = 'Championship';
       var where = c.venue && c.venue.court;
       html += '<div class="game tennis' + (s === 'in' ? ' live' : '') + '">' +
         '<div class="g-status">' + (s === 'in' ? '<span class="live-dot"></span>' : '') + esc([when, round].filter(Boolean).join(' · ')) + '</div>' +
         tennisRow(a, s) + tennisRow(b, s) +
         (where && s !== 'post' ? '<div class="g-foot">' + esc(where) + '</div>' : '') + '</div>';
-    });
-    $('games').innerHTML = html;
+      return html;
   }
 
   function rankOf(e) {
