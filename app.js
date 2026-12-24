@@ -162,7 +162,7 @@
     var live = events.filter(function (e) { return stateOf(e) === 'in'; }).length;
     $('updated').textContent = (live ? live + ' live · ' : '') + 'Updated ' + clock(lastBoard || new Date());
     if (!events.length) {
-      $('games').innerHTML = '<div class="msg">No ' + esc(lg().name) + ' games ' + (dayOffset === 0 ? 'today' : 'on ' + esc(dayText())) + '.<br>Use the arrows to look at other days.</div>';
+      $('games').innerHTML = '<div class="msg">No ' + esc(lg().name) + ' games ' + (dayOffset === 0 ? 'today' : dayOffset === -1 ? 'yesterday' : dayOffset === 1 ? 'tomorrow' : 'on ' + esc(dayText())) + '.<br>Use the arrows to look at other days.</div>';
       return;
     }
     var list = events.slice().sort(function (a, b) { return rankOf(a) - rankOf(b) || new Date(a.date) - new Date(b.date); });
